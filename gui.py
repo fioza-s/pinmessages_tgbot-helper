@@ -2,6 +2,7 @@
 
 Запуск из исходников: .venv\\Scripts\\python.exe gui.py
 Служебный режим для дочернего процесса из собранного exe: pinhelper.exe --run-bot
+Служебный режим установщика: pinhelper.exe --place-shortcut (ставит ярлык на свободное место рабочего стола)
 """
 
 from __future__ import annotations
@@ -16,7 +17,209 @@ import sys
 import threading
 from pathlib import Path
 
-import main as bot_main
+
+def _desktop_listview():
+    """HWND списка значков рабочего стола (SysListView32) или None."""
+    import ctypes
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    user32.FindWindowW.restype = wintypes.HWND
+    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
+    user32.FindWindowExW.restype = wintypes.HWND
+    user32.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+
+    progman = user32.FindWindowW("Progman", None)
+    defview = user32.FindWindowExW(progman, None, "SHELLDLL_DefView", None) if progman else None
+    if not defview:
+        found = []
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+        def callback(hwnd, _lparam):
+            dv = user32.FindWindowExW(hwnd, None, "SHELLDLL_DefView", None)
+            if dv:
+                found.append(dv)
+            return True
+
+        user32.EnumWindows(enum_proc(callback), 0)
+        defview = found[0] if found else None
+    if not defview:
+        return None
+    return user32.FindWindowExW(defview, None, "SysListView32", None) or None
+
+
+def _pick_free_cell(others, step_x, step_y, origin_x, origin_y, right, bottom):
+    """Свободная клетка под последним значком левой колонки, где ещё есть место."""
+    if not others:
+        return None
+    occupied: dict[int, set[int]] = {}
+    for x, y in others:
+        c = max(round((x - origin_x) / step_x), 0)
+        r = max(round((y - origin_y) / step_y), 0)
+        occupied.setdefault(c, set()).add(r)
+    max_col = (right - origin_x) // step_x - 1
+    max_row = (bottom - origin_y) // step_y - 1
+    if max_col < 0 or max_row < 0:
+        return None
+    for c in range(max_col + 1):
+        rows = occupied.get(c, set())
+        r = (max(rows) + 1) if rows else 0
+        if r <= max_row:
+            nx = origin_x + c * step_x
+            ny = origin_y + r * step_y
+            if any(abs(x - nx) < step_x and abs(y - ny) < step_y for x, y in others):
+                continue
+            return nx, ny
+    return None
+
+
+def place_desktop_shortcut(name: str = "pinhelper", timeout: float = 5.0) -> bool:
+    """Ставит ярлык на свободное место рабочего стола (под последним значком колонки), не сдвигая остальные."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    import time
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    try:
+        user32.SetProcessDPIAware()
+    except Exception:
+        pass
+
+    LVM_GETITEMCOUNT = 0x1004
+    LVM_GETITEMPOSITION = 0x1010
+    LVM_SETITEMPOSITION = 0x100F
+    LVM_GETITEMTEXTW = 0x1073
+    LVM_GETITEMSPACING = 0x1033
+
+    class LVITEMW(ctypes.Structure):
+        _fields_ = [
+            ("mask", ctypes.c_uint),
+            ("iItem", ctypes.c_int),
+            ("iSubItem", ctypes.c_int),
+            ("state", ctypes.c_uint),
+            ("stateMask", ctypes.c_uint),
+            ("pszText", ctypes.c_void_p),
+            ("cchTextMax", ctypes.c_int),
+            ("iImage", ctypes.c_int),
+            ("lParam", ctypes.c_ssize_t),
+            ("iIndent", ctypes.c_int),
+            ("iGroupId", ctypes.c_int),
+            ("cColumns", ctypes.c_uint),
+            ("puColumns", ctypes.c_void_p),
+            ("piColFmt", ctypes.c_void_p),
+            ("iGroup", ctypes.c_int),
+        ]
+
+    class RECT(ctypes.Structure):
+        _fields_ = [
+            ("left", ctypes.c_long),
+            ("top", ctypes.c_long),
+            ("right", ctypes.c_long),
+            ("bottom", ctypes.c_long),
+        ]
+
+    user32.SendMessageW.restype = ctypes.c_ssize_t
+    user32.SendMessageW.argtypes = [wintypes.HWND, ctypes.c_uint, wintypes.WPARAM, wintypes.LPARAM]
+    user32.SystemParametersInfoW.argtypes = [ctypes.c_uint, ctypes.c_uint, ctypes.c_void_p, ctypes.c_uint]
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel32.VirtualAllocEx.restype = ctypes.c_void_p
+    kernel32.VirtualAllocEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD, wintypes.DWORD]
+    kernel32.VirtualFreeEx.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.c_size_t, wintypes.DWORD]
+    kernel32.WriteProcessMemory.argtypes = [
+        wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)
+    ]
+    kernel32.ReadProcessMemory.argtypes = [
+        wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)
+    ]
+
+    lv = _desktop_listview()
+    if not lv:
+        return False
+    pid = wintypes.DWORD()
+    user32.GetWindowThreadProcessId(lv, ctypes.byref(pid))
+    hproc = kernel32.OpenProcess(0x0008 | 0x0010 | 0x0020 | 0x0400, False, pid.value)
+    if not hproc:
+        return False
+    remote = kernel32.VirtualAllocEx(hproc, None, 4096, 0x1000 | 0x2000, 0x04)
+    if not remote:
+        kernel32.CloseHandle(hproc)
+        return False
+
+    pos_remote = remote + 2048
+
+    def read_items():
+        count = user32.SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0)
+        rows = []
+        for i in range(count):
+            item = LVITEMW()
+            item.mask = 0x0001  # LVIF_TEXT
+            item.iItem = i
+            item.pszText = remote + 512
+            item.cchTextMax = 260
+            written = ctypes.c_size_t()
+            kernel32.WriteProcessMemory(hproc, remote, ctypes.byref(item), ctypes.sizeof(item), ctypes.byref(written))
+            user32.SendMessageW(lv, LVM_GETITEMTEXTW, i, remote)
+            buf = ctypes.create_unicode_buffer(260)
+            read = ctypes.c_size_t()
+            kernel32.ReadProcessMemory(hproc, remote + 512, buf, 520, ctypes.byref(read))
+            user32.SendMessageW(lv, LVM_GETITEMPOSITION, i, pos_remote)
+            pt = wintypes.POINT()
+            kernel32.ReadProcessMemory(hproc, pos_remote, ctypes.byref(pt), ctypes.sizeof(pt), ctypes.byref(read))
+            rows.append((i, buf.value, pt.x, pt.y))
+        return rows
+
+    try:
+        deadline = time.monotonic() + timeout
+        items = []
+        target = None
+        while True:
+            items = read_items()
+            target = next((it for it in items if it[1].strip().lower() == name.lower()), None)
+            if target is not None or time.monotonic() >= deadline:
+                break
+            time.sleep(0.1)
+        if target is None:
+            return False
+        idx, _, cur_x, cur_y = target
+        others = [(x, y) for (i, _n, x, y) in items if i != idx]
+        if not others:
+            return False
+
+        spacing = user32.SendMessageW(lv, LVM_GETITEMSPACING, 0, 0) & 0xFFFFFFFF
+        step_x, step_y = spacing & 0xFFFF, (spacing >> 16) & 0xFFFF
+        if not (30 <= step_x <= 300 and 30 <= step_y <= 300):
+            step_x, step_y = 76, 93
+        origin_x = min(x for x, _y in others)
+        origin_y = min(y for _x, y in others)
+
+        work = RECT()
+        user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(work), 0)
+        if work.right <= 0 or work.bottom <= 0:
+            return False
+        cell = _pick_free_cell(others, step_x, step_y, origin_x, origin_y, work.right, work.bottom)
+        if cell is None:
+            return False
+        new_x, new_y = cell
+
+        if (cur_x, cur_y) != (new_x, new_y):
+            lparam = ((new_y & 0xFFFF) << 16) | (new_x & 0xFFFF)
+            user32.SendMessageW(lv, LVM_SETITEMPOSITION, idx, lparam)
+        return True
+    finally:
+        kernel32.VirtualFreeEx(hproc, remote, 0, 0x8000)
+        kernel32.CloseHandle(hproc)
+
+
+if "--place-shortcut" in sys.argv:
+    place_desktop_shortcut()
+    sys.exit(0)
+
+import main as bot_main  # noqa: E402
 
 BASE_DIR = bot_main.BASE_DIR
 LOG_PATH = BASE_DIR / "data" / "bot.log"
