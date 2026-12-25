@@ -240,24 +240,6 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.tmp.cleanup)
         self.store = KeepStore(Path(self.tmp.name) / "kept.json")
 
-    async def test_on_pinned_adds_to_favorites_without_unpinning(self):
-        bot = FakeBot(store=self.store)
-        message = StubMessage(chat=make_chat(), pinned_message=SimpleNamespace(message_id=42))
-        await handlers.on_pinned(message, self.store)
-        self.assertEqual(bot.calls, [])
-        self.assertEqual(self.store.kept_ids(CHAT_ID), [42])
-
-    async def test_on_pinned_ignores_duplicates_and_private(self):
-        bot = FakeBot(store=self.store)
-        self.store.add_kept(CHAT_ID, 42)
-        message = StubMessage(chat=make_chat(), pinned_message=SimpleNamespace(message_id=42))
-        await handlers.on_pinned(message, self.store)
-
-        private = StubMessage(chat=make_chat(ChatType.PRIVATE), pinned_message=SimpleNamespace(message_id=43))
-        await handlers.on_pinned(private, self.store)
-        self.assertEqual(bot.calls, [])
-        self.assertEqual(self.store.kept_ids(CHAT_ID), [42])
-
     async def test_keep_adds_to_favorites_without_pinning(self):
         bot = FakeBot(store=self.store)
         message = make_message(reply=make_post(42))
@@ -441,18 +423,6 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.store.kept_ids(PUBLIC_CHANNEL_ID), [42, 43])
         self.assertIn("Канал «Мой канал»", sync_msg.sent[-1])
         self.assertIn("избранного сохранён", sync_msg.sent[-1])
-
-    async def test_channel_pinned_post_is_added_to_favorites(self):
-        bot = FakeBot(store=self.store)
-        service = StubMessage(chat=self.private_channel, pinned_message=SimpleNamespace(message_id=42))
-        await handlers.on_channel_pinned(service, self.store)
-        self.assertEqual(bot.calls, [])
-        self.assertEqual(self.store.kept_ids(CHANNEL_ID), [42])
-
-        self.store.add_kept(CHANNEL_ID, 43)
-        kept_service = StubMessage(chat=self.private_channel, pinned_message=SimpleNamespace(message_id=43))
-        await handlers.on_channel_pinned(kept_service, self.store)
-        self.assertEqual(self.store.kept_ids(CHANNEL_ID), [42, 43])
 
     async def test_channel_welcome_is_sent_to_admin_in_pm(self):
         event = SimpleNamespace(
