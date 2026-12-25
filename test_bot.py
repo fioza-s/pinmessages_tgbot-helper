@@ -93,10 +93,6 @@ class FakeBot:
         return chat
 
     async def pin_chat_message(self, chat_id, message_id, disable_notification=False):
-        if self.store is not None:
-            # Нужное сообщение должно быть в списке ДО закрепления, иначе автооткрепление
-            # успеет снять его, обработав сервисное сообщение о закреплении.
-            assert self.store.is_kept(chat_id, message_id), "сообщение не в списке нужных на момент закрепления"
         if message_id in self.missing:
             raise TelegramBadRequest(method=object(), message="Bad Request: message to pin not found")
         if self.pin_error is not None:
@@ -240,25 +236,42 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(self.tmp.cleanup)
         self.store = KeepStore(Path(self.tmp.name) / "kept.json")
 
-    async def test_keep_adds_to_favorites_without_pinning(self):
+    async def test_keep_pins_and_adds_to_favorites(self):
         bot = FakeBot(store=self.store)
         message = make_message(reply=make_post(42))
         await handlers.cmd_keep(message, command(), bot, self.store)
         self.assertEqual(self.store.kept_ids(CHAT_ID), [42])
-        self.assertEqual(bot.calls, [])
+        self.assertEqual(bot.calls, [("pin", CHAT_ID, 42, True)])
+        self.assertIn("закреплено", message.sent[-1])
         self.assertIn("избранное", message.sent[-1])
 
         again = make_message(reply=make_post(42))
         await handlers.cmd_keep(again, command(), bot, self.store)
+        self.assertEqual(bot.calls[-1], ("pin", CHAT_ID, 42, True))
         self.assertIn("уже в избранном", again.sent[-1])
 
+    async def test_keep_accepts_already_pinned_message(self):
+        bot = FakeBot(store=self.store, pin_error="Bad Request: message is already pinned")
+        message = make_message(reply=make_post(42))
+        await handlers.cmd_keep(message, command(), bot, self.store)
+        self.assertEqual(self.store.kept_ids(CHAT_ID), [42])
+        self.assertIn("закреплено", message.sent[-1])
+
+    async def test_keep_rolls_back_when_pin_fails(self):
+        bot = FakeBot(store=self.store, pin_error="Bad Request: not enough rights to pin a message")
+        message = make_message(reply=make_post(42))
+        await handlers.cmd_keep(message, command(), bot, self.store)
+        self.assertEqual(self.store.kept_ids(CHAT_ID), [])
+        self.assertEqual(bot.calls, [])
+        self.assertIn("Не удалось закрепить", message.sent[-1])
+
     async def test_basic_group_admin_can_keep_without_pin_flag(self):
-        # В обычной группе права can_pin_messages у администратора нет, но /keep не закрепляет.
+        # В обычной группе права can_pin_messages у администратора нет, но закреплять он может.
         bot = FakeBot(can_pin=False, store=self.store)
         message = make_message(reply=make_post(42), chat=make_chat(ChatType.GROUP))
         await handlers.cmd_keep(message, command(), bot, self.store)
         self.assertEqual(self.store.kept_ids(CHAT_ID), [42])
-        self.assertEqual(bot.calls, [])
+        self.assertEqual(bot.calls, [("pin", CHAT_ID, 42, True)])
 
     async def test_keep_permissions_and_hints(self):
         message = make_message(reply=make_post(42), user_id=OTHER_USER_ID)
@@ -294,23 +307,27 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Открепил", stranger.sent[-1])
         self.assertEqual(bot.calls[-1], ("unpin", CHAT_ID, 43))
 
-    async def test_sync_unpins_all_and_keeps_favorites(self):
+    async def test_sync_unpins_all_and_repins_favorites(self):
         for message_id in (42, 43, 44):
             self.store.add_kept(CHAT_ID, message_id)
-        bot = FakeBot(store=self.store)
+        bot = FakeBot(store=self.store, missing=(43,))
         message = make_message(text="/sync")
         await handlers.cmd_sync(message, command(), bot, self.store)
-        self.assertEqual(bot.calls, [("unpin_all", CHAT_ID)])
-        self.assertEqual(self.store.kept_ids(CHAT_ID), [42, 43, 44])
-        self.assertIn("избранного сохранён", message.sent[-1])
-        self.assertIn("3", message.sent[-1])
+        self.assertEqual(
+            bot.calls,
+            [("unpin_all", CHAT_ID), ("pin", CHAT_ID, 42, True), ("pin", CHAT_ID, 44, True)],
+        )
+        self.assertEqual(self.store.kept_ids(CHAT_ID), [42, 44])
+        self.assertIn("Оставлено закреплёнными: <b>2</b> из 3", message.sent[-1])
+        self.assertIn("Не найдены", message.sent[-1])
+        self.assertIn("43", message.sent[-1])
 
     async def test_sync_with_empty_list_and_denials(self):
         bot = FakeBot(store=self.store)
         message = make_message(text="/sync")
         await handlers.cmd_sync(message, command(), bot, self.store)
         self.assertEqual(bot.calls, [("unpin_all", CHAT_ID)])
-        self.assertIn("Список избранного пуст", message.sent[-1])
+        self.assertIn("Список избранного был пуст", message.sent[-1])
 
         denied_bot = FakeBot(can_pin=False, store=self.store)
         denied = make_message(text="/sync", user_id=OTHER_USER_ID)
@@ -348,7 +365,8 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
         message = make_pm()
         await handlers.cmd_keep(message, command("https://t.me/mychan/42"), self.bot, self.store)
         self.assertEqual(self.store.kept_ids(PUBLIC_CHANNEL_ID), [42])
-        self.assertEqual(self.bot.calls, [])
+        self.assertEqual(self.bot.calls, [("pin", PUBLIC_CHANNEL_ID, 42, True)])
+        self.assertIn("закреплено", message.sent[-1])
         self.assertIn("избранное", message.sent[-1])
 
     async def test_keep_by_private_link_and_forwarded_post(self):
@@ -359,7 +377,11 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
         forwarded = make_pm(reply=make_forwarded(self.private_channel, 78))
         await handlers.cmd_keep(forwarded, command(), self.bot, self.store)
         self.assertEqual(self.store.kept_ids(CHANNEL_ID), [77, 78])
-        self.assertEqual(self.bot.calls, [])
+        self.assertEqual(
+            self.bot.calls,
+            [("pin", CHANNEL_ID, 77, True), ("pin", CHANNEL_ID, 78, True)],
+        )
+        self.assertIn("закреплено", forwarded.sent[-1])
         self.assertIn("избранное", forwarded.sent[-1])
 
     async def test_keep_requires_post_link_not_just_channel(self):
@@ -419,10 +441,17 @@ class ChannelTests(unittest.IsolatedAsyncioTestCase):
 
         sync_msg = make_pm()
         await handlers.cmd_sync(sync_msg, command("@mychan"), self.bot, self.store)
-        self.assertEqual(self.bot.calls, [("unpin_all", PUBLIC_CHANNEL_ID)])
+        self.assertEqual(
+            self.bot.calls,
+            [
+                ("unpin_all", PUBLIC_CHANNEL_ID),
+                ("pin", PUBLIC_CHANNEL_ID, 42, True),
+                ("pin", PUBLIC_CHANNEL_ID, 43, True),
+            ],
+        )
         self.assertEqual(self.store.kept_ids(PUBLIC_CHANNEL_ID), [42, 43])
         self.assertIn("Канал «Мой канал»", sync_msg.sent[-1])
-        self.assertIn("избранного сохранён", sync_msg.sent[-1])
+        self.assertIn("Оставлено закреплёнными: <b>2</b> из 2", sync_msg.sent[-1])
 
     async def test_channel_welcome_is_sent_to_admin_in_pm(self):
         event = SimpleNamespace(
