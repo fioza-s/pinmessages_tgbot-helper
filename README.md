@@ -2,8 +2,6 @@
 
 [English](README.md) | [Русский](README_RU.md)
 
-(vibecode program)
-
 A Telegram bot for groups, supergroups, and channels that cleans up pinned messages. Use `/keep` to add specific messages or posts to a whitelist so they are preserved when `/sync` removes unwanted pins.
 
 The bot's purpose is to clean up pinned messages. Use `/keep` to whitelist selected pins so they are preserved by `/sync`.
@@ -104,7 +102,7 @@ The bot can be packaged as a desktop application with a simple Tkinter interface
 
 If a token is present in `.env`, the bot starts automatically when the application opens. The Start and Stop buttons control the bot.
 
-The dark-themed window can be minimized to the system tray. Closing the window keeps the application running in the tray, so the bot continues to work. Right-click the tray icon to access **Open Window**, **Start/Stop Bot**, or **Exit**. Exit stops the bot and closes the application.
+The window has a theme selector with **Dark**, **Light**, and **New Year** (falling snow) themes; the selected theme is saved automatically. The window can be minimized to the system tray. Closing the window keeps the application running in the tray, so the bot continues to work. Right-click the tray icon to access **Open Window**, **Start/Stop Bot**, or **Exit**. Exit stops the bot and closes the application.
 
 Only one instance can run with the same token at a time. If another instance is already running, the log displays `Bot is already running`.
 
@@ -149,7 +147,7 @@ Then place `dist\pinhelper.exe` in `dist\pinhelper\` alongside `.env`, `README.t
 ## Developer Notes
 
 - `main.py` — loads configuration, starts polling, and configures the command menu. If no token is provided, it prompts for one in the console. It prevents multiple instances and supports running from a packaged `.exe`. The `.env` and `data/` directories are stored next to the executable, or in `%LOCALAPPDATA%\pinhelper` if the executable is in `Program Files` or the directory is not writable. Supports file logging through `BOT_LOG_FILE` and the `--run-bot` mode for the GUI child process.
-- `gui.py` — dark Tkinter control window with token field, Start/Stop buttons, status, log, and system tray icon (pystray + Pillow). The tray menu includes Open Window, Start/Stop Bot, and Exit. Closing the window minimizes it to the tray. The bot runs as a child process (`sys.executable --run-bot` in the packaged executable), and the process tree is stopped on exit.
+- `gui.py` — Tkinter control window with token field, Start/Stop buttons, status, log, theme selector (Dark, Light, New Year with falling snow), and system tray icon (pystray + Pillow). The tray menu includes Open Window, Start/Stop Bot, and Exit. Closing the window minimizes it to the tray. The bot runs as a child process (`sys.executable --run-bot` in the packaged executable), and the process tree is stopped on exit.
 - `installer.iss` — Inno Setup 6 installer script (`pinhelper_setup.exe`).
 - `handlers.py` — command handlers, pinning and unpinning logic, and welcome message when the bot is added to a chat.
 - `links.py` — parses Telegram links to channels and posts (`t.me/...`, `@...`, `-100...`).
