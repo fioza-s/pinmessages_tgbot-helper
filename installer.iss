@@ -1,4 +1,4 @@
-﻿#define MyAppName "pinhelper"
+#define MyAppName "pinhelper"
 #define MyAppVersion "1.0"
 #define MyAppExeName "pinhelper.exe"
 
@@ -6,11 +6,11 @@
 AppId={{A7D2E9F1-3C4B-4F6A-9B21-5E7C8D9F0A11}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-DefaultDirName={localappdata}\Programs\pinhelper
+DefaultDirName={pf}\pinhelper
 DisableDirPage=no
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
 OutputDir=dist
 OutputBaseFilename=pinhelper_setup
 Compression=lzma2/max
@@ -26,7 +26,7 @@ Name: "desktopicon"; Description: "Создать ярлык на рабочем
 
 [Files]
 Source: "dist\pinhelper\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-Source: "dist\pinhelper\ПРОЧТИ_МЕНЯ.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\pinhelper\??????_????.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
