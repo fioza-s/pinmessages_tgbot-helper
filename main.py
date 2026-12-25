@@ -62,10 +62,10 @@ logger = logging.getLogger("bot")
 COMMANDS = [
     BotCommand(command="start", description="Запуск и инструкция"),
     BotCommand(command="help", description="Справка по командам"),
-    BotCommand(command="keep", description="Закрепить нужное (в группе — ответом, в канале — ссылкой)"),
-    BotCommand(command="unkeep", description="Убрать из нужных (в группе — ответом, в канале — ссылкой)"),
-    BotCommand(command="list", description="Показать список нужных сообщений"),
-    BotCommand(command="sync", description="Открепить всё лишнее, оставить только нужные"),
+    BotCommand(command="keep", description="Добавить сообщение в избранное (ответом или ссылкой)"),
+    BotCommand(command="unkeep", description="Убрать из избранного и открепить (ответом или ссылкой)"),
+    BotCommand(command="list", description="Показать список избранного"),
+    BotCommand(command="sync", description="Снять все закрепления (избранное сохранится)"),
 ]
 
 
