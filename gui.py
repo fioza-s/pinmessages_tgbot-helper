@@ -223,7 +223,7 @@ class BotApp:
             font=("Segoe UI", 8),
         ).pack(anchor="w", pady=(6, 0))
 
-        self._append_log("Токен берётся из поля выше или из файла .env рядом с программой.")
+        self._append_log("Токен берётся из поля выше или из сохранённого файла .env.")
 
         self._start_tray()
         root.after(300, self._poll_log)
