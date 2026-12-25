@@ -158,7 +158,6 @@ class SnowOverlay:
         win.withdraw()
         self.win = win
         self.canvas = canvas
-        self._click_through()
 
     def _click_through(self) -> None:
         if sys.platform != "win32" or self.win is None:
