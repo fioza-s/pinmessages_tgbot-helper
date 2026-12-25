@@ -1,5 +1,5 @@
 #define MyAppName "pinhelper"
-#define MyAppVersion "1.1-dev"
+#define MyAppVersion "1.1"
 #define MyAppExeName "pinhelper.exe"
 
 [Setup]
