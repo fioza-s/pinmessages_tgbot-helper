@@ -2,6 +2,8 @@
 
 [English](README.md) | [Русский](README_RU.md)
 
+(vibecode program)
+
 A Telegram bot for groups, supergroups, and channels that cleans up pinned messages. Use `/keep` to add specific messages or posts to a whitelist so they are preserved when `/sync` removes unwanted pins.
 
 The bot's purpose is to clean up pinned messages. Use `/keep` to whitelist selected pins so they are preserved by `/sync`.
