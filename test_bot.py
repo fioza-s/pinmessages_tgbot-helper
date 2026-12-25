@@ -529,5 +529,26 @@ class SettingsTests(unittest.TestCase):
                         os.environ[key] = value
 
 
+class ThemeTests(unittest.TestCase):
+    def test_theme_is_saved_and_invalid_value_falls_back(self):
+        import gui
+
+        old_path = gui.THEME_PATH
+        with tempfile.TemporaryDirectory() as tmp:
+            gui.THEME_PATH = Path(tmp) / "data" / "ui.json"
+            try:
+                self.assertEqual(gui.read_theme(), "dark")
+                gui.save_theme("light")
+                self.assertEqual(gui.read_theme(), "light")
+                gui.save_theme("newyear")
+                self.assertEqual(gui.read_theme(), "newyear")
+                gui.THEME_PATH.write_text("{broken", encoding="utf-8")
+                self.assertEqual(gui.read_theme(), "dark")
+                gui.THEME_PATH.write_text('{"theme": "unknown"}', encoding="utf-8")
+                self.assertEqual(gui.read_theme(), "dark")
+            finally:
+                gui.THEME_PATH = old_path
+
+
 if __name__ == "__main__":
     unittest.main()
