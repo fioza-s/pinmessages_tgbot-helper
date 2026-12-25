@@ -550,5 +550,21 @@ class ThemeTests(unittest.TestCase):
                 gui.THEME_PATH = old_path
 
 
+class ShortcutPlacementTests(unittest.TestCase):
+    def test_shortcut_goes_to_free_cell_below_last_icon(self):
+        import gui
+
+        # Две колонки по три ряда: первая заполнена, во второй один значок.
+        others = [(16, 2), (16, 95), (16, 188), (92, 2)]
+        self.assertEqual(gui._pick_free_cell(others, 76, 93, 16, 2, 16 + 76 * 2 + 10, 2 + 93 * 3 + 10), (92, 95))
+        # Пустое место в середине колонки не занимается, пока есть место ниже.
+        others = [(16, 2), (16, 188), (92, 2)]
+        self.assertEqual(gui._pick_free_cell(others, 76, 93, 16, 2, 1920, 1032), (16, 281))
+        # Сетка заполнена целиком.
+        others = [(16 + c * 76, 2 + r * 93) for c in range(2) for r in range(2)]
+        self.assertIsNone(gui._pick_free_cell(others, 76, 93, 16, 2, 16 + 76 * 2 + 10, 2 + 93 * 2 + 10))
+        self.assertIsNone(gui._pick_free_cell([], 76, 93, 16, 2, 1920, 1032))
+
+
 if __name__ == "__main__":
     unittest.main()
