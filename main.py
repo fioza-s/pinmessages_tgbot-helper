@@ -19,8 +19,44 @@ from dotenv import load_dotenv
 import handlers
 from storage import KeepStore, StorageError
 
-# В собранной программе (.exe) .env и data/ лежат рядом с exe, а не во временной папке.
-BASE_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+def _dir_writable(path: Path) -> bool:
+    try:
+        probe = path / f".pinhelper_write_{os.getpid()}.tmp"
+        probe.write_bytes(b"")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _resolve_base_dir() -> Path:
+    """Где хранить .env и data/: рядом с exe (portable) или в %LOCALAPPDATA%\\pinhelper.
+
+    Если программа установлена в Program Files, обычный пользователь не может
+    писать рядом с exe, поэтому настройки и список хранятся в профиле пользователя.
+    """
+    if not getattr(sys, "frozen", False):
+        return Path(__file__).resolve().parent
+    exe_dir = Path(sys.executable).resolve().parent
+    in_program_files = False
+    for pf in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)")):
+        if pf:
+            try:
+                exe_dir.relative_to(Path(pf).resolve())
+                in_program_files = True
+            except ValueError:
+                pass
+    if in_program_files or not _dir_writable(exe_dir):
+        local = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        data_dir = Path(local) / "pinhelper"
+        data_dir.mkdir(parents=True, exist_ok=True)
+        return data_dir
+    return exe_dir
+
+
+# В собранной программе (.exe) .env и data/ лежат рядом с exe (portable),
+# а при установке в Program Files — в %LOCALAPPDATA%\pinhelper.
+BASE_DIR = _resolve_base_dir()
 logger = logging.getLogger("bot")
 
 COMMANDS = [
