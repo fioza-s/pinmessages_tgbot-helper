@@ -7,6 +7,7 @@ AppId={{A7D2E9F1-3C4B-4F6A-9B21-5E7C8D9F0A11}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 DefaultDirName={localappdata}\Programs\pinhelper
+DisableDirPage=no
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -21,7 +22,7 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Ярлыки:"; Flags: checkedonce
 
 [Files]
 Source: "dist\pinhelper\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
