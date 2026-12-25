@@ -1,122 +1,171 @@
-# Бот «Избранные закреплённые»
+# Pinhelper
 
-Telegram-бот для групп, супергрупп и каналов: закрепляет сообщения и посты командой `/keep`, ведёт избранное и убирает лишние закрепления. Закрепления, сделанные вами вручную, бот не трогает и в избранное автоматически не добавляет.
+[English](README.md) | [Русский](README_RU.md)
 
-## Что делает
+A Telegram bot for groups, supergroups, and channels that cleans up pinned messages. Use `/keep` to add specific messages or posts to a whitelist so they are preserved when `/sync` removes unwanted pins.
 
-- `/keep` → закрепить сообщение (или пост в канале) и добавить его в избранное (в группе — ответом, в канале — ссылкой или пересланным постом).
-- `/unkeep` → убрать сообщение из избранного и открепить его.
-- `/sync` → снять все закрепления в чате/канале и закрепить обратно только избранные: лишние закрепления убираются, избранное остаётся закреплённым.
-- В избранное попадает только то, что вы отметили командой `/keep`. Закрепления, сделанные вами вручную, бот не открепляет и в избранное не добавляет.
-- Список избранного хранится в `data/kept.json` и не теряется после перезапуска.
+The bot's purpose is to clean up pinned messages. Use `/keep` to whitelist selected pins so they are preserved by `/sync`.
 
-## Команды
+## Features
 
-**В группе или супергруппе** (только для администраторов чата):
+- `/keep` — pin a message or channel post and add it to the whitelist. In groups, use the command as a reply. In channels, provide a post link or forward the post to the bot.
+- `/unkeep` — remove a message from the whitelist and unpin it.
+- `/sync` — unpin all messages in the chat or channel, then pin only the whitelisted items. This removes unwanted pins while preserving the messages you chose to keep.
+- Only messages explicitly marked with `/keep` are added to the whitelist. Manually pinned messages are not unpinned by the bot or added to whitelisted items.
+- The whitelist is stored in `data/kept.json` and persists after the bot restarts.
 
-| Команда | Что делает |
+## Commands
+
+### In a group or supergroup
+Commands are available to chat administrators only.
+
+| Command | Description |
 | --- | --- |
-| `/start` | Приветствие и краткая инструкция |
-| `/help` | Подробная справка |
-| `/keep` | Ответьте на сообщение — закрепить его и добавить в избранное |
-| `/unkeep` | Ответьте на сообщение — убрать из избранного и открепить |
-| `/list` | Показать список избранного |
-| `/sync` | Снять все закрепления и закрепить обратно только избранные |
+| `/start` | Welcome message and brief instructions |
+| `/help` | Detailed help |
+| `/keep` | Reply to a message to add it to the whitelist and pin it |
+| `/unkeep` | Reply to a message to remove it from the whitelist and unpin it |
+| `/list` | Show the whitelist |
+| `/sync` | Remove unwanted pins and keep only whitelisted messages pinned |
 
-**В канале** — команды отправляются боту в личку (только для администраторов канала). Вместо `/keep` и `/unkeep` указывается ссылка на пост, вместо `/list` и `/sync` — ссылка на канал; также можно ответить командой на пересланный из канала пост:
+### In a channel
+Commands must be sent to the bot in a private chat. Only channel administrators can use them.
 
-| Команда | Что делает |
+For `/keep` and `/unkeep`, provide a post link. For `/list` and `/sync`, provide a channel link. You can also reply to a forwarded channel post with the command.
+
+| Command | Description |
 | --- | --- |
-| `/keep ссылка-на-пост` | Закрепить пост канала и добавить его в избранное |
-| `/unkeep ссылка-на-пост` | Убрать пост из избранного и открепить |
-| `/list ссылка-на-канал` | Показать список избранного |
-| `/sync ссылка-на-канал` | Снять все закрепления и закрепить обратно только избранные |
+| `/keep post-link` | Add a channel post to the whitelist and pin it |
+| `/unkeep post-link` | Remove a post from the whitelist and unpin it |
+| `/list channel-link` | Show the channel's whitelist |
+| `/sync channel-link` | Remove unwanted pins and keep only whitelisted messages pinned |
 
-Примеры: `/keep https://t.me/имя_канала/123`, `/sync @имя_канала`, `/list https://t.me/c/1234567890` (для приватного канала — ссылка на любой его пост или пересланный из него пост).
+Examples:
 
-Бот должен быть администратором: в группе — с правом **«Закреплять сообщения»**, в канале — с правом **«Редактировать сообщения»** (оно даёт возможность закреплять и откреплять посты).
+- `/keep https://t.me/channel_name/123`
+- `/sync @channel_name`
+- `/list https://t.me/c/1234567890`
 
-## Первый запуск
+For a private channel, use a link to any post or forward a post from that channel to the bot.
 
-1. **Получите токен.** В Telegram откройте [@BotFather](https://t.me/BotFather), отправьте `/newbot`, придумайте имя и username. BotFather пришлёт токен вида `123456789:AA...`.
-   - Там же при желании задайте команды: `/setcommands` → выберите бота → вставьте:
-     ```
-     start - Запуск и инструкция
-     help - Справка по командам
-     keep - Закрепить и добавить в избранное (ответом или ссылкой)
-     unkeep - Убрать из избранного и открепить (ответом или ссылкой)
-     list - Показать список избранного
-     sync - Убрать лишние закрепления, оставить избранные
-     ```
-2. **Впишите токен в `.env`.** Файл `.env` уже создан из `.env.example` — откройте его и заполните `BOT_TOKEN=...`.
-3. **Запустите бота:** дважды кликните `run.bat` или выполните в папке проекта:
+### Required permissions
+
+The bot must be an administrator:
+
+- In a group: grant the **Pin Messages** permission.
+- In a channel: grant the **Edit Messages** permission. This permission allows the bot to pin and unpin posts.
+
+## Getting Started
+
+1. **Create a bot and get its token.** Open [@BotFather](https://t.me/BotFather) in Telegram, send `/newbot`, and choose a name and username. BotFather will provide a token similar to `123456789:AA...`.
+
+   You can also configure the bot's command menu using `/setcommands`. Select your bot and paste:
+
+   ```
+   start - Start the bot and view instructions
+   help - Show command help
+   keep - Add a message or post to the whitelist
+   unkeep - Remove an item from the whitelist and unpin it
+   list - Show the whitelist
+   sync - Clean up pins and preserve whitelisted messages
+   ```
+
+2. **Add the token to `.env`.** The `.env` file has already been created from `.env.example`. Open it and set `BOT_TOKEN=...`.
+
+3. **Run the bot.** Double-click `run.bat`, or run this command from the project directory:
+
    ```
    .venv\Scripts\python.exe main.py
    ```
-   Остановить — `Ctrl+C` в окне консоли.
-4. **Добавьте бота в группу или канал** и сделайте администратором: в группе включите право «Закреплять сообщения», в канале — «Редактировать сообщения». Когда бота добавляют в канал, он пишет об этом в личку — так что заранее нажмите `/start` в личке с ботом, иначе Telegram не даст ему написать вам первым. При запуске из установленной программы бот должен быть администратором, чтобы писать в личку первым.
-5. **Отметьте нужные сообщения:** в группе ответьте `/keep` на каждое сообщение, которое нужно закрепить и добавить в избранное; для канала пришлите боту в личку `/keep <ссылка на пост>` (или перешлите пост и ответьте на него `/keep`). Уже накопившиеся лишние закреплённые уберите командой `/sync` — она оставит закреплёнными только избранные.
 
-## Готовая программа без Python: окно управления, установщик и zip
+   To stop the bot, press `Ctrl+C` in the console.
 
-Бот собирается в программу с простым окном (tkinter): поле «Токен бота», кнопка «Запустить/Остановить», статус и лог работы. Python на компьютере получателя не нужен.
+4. **Add the bot to your group or channel and make it an administrator.** In a group, enable **Pin Messages**. In a channel, enable **Edit Messages**.
 
-- **`dist\pinhelper_setup.exe`** — установщик (Inno Setup): спрашивает, куда установить программу (по умолчанию `C:\Program Files\pinhelper`), и создавать ли ярлык на рабочем столе; ярлык в меню «Пуск» создаётся всегда, удаление — через «Установка и удаление программ». Нужны права администратора (UAC). Токен и список избранного в установщик не входят: при первом запуске окно попросит вставить токен от @BotFather, он сохранится в `%LOCALAPPDATA%\pinhelper\.env`.
-- **`pinhelper.zip`** в корне проекта — портативный вариант: папка `pinhelper` с `pinhelper.exe` (то же окно), `.env` (с вашим токеном — бот стартует сразу; отправляете постороннему — удалите `.env`), `data/kept.json` (текущий список нужных), `.env.example` и `ПРОЧТИ_МЕНЯ.txt`.
+   When the bot is added to a channel, it sends a private message to you. Start a private chat with the bot by sending `/start` beforehand; Telegram does not allow bots to message users first. When running the packaged application, the bot must also be an administrator to send you a private message first.
 
-Как работает окно: при наличии токена в `.env` бот запускается сам при открытии окна; кнопка «Остановить»/«Запустить» управляет им. Окно тёмное и сворачивается в трей: при закрытии окна программа остаётся в трее (значок рядом с часами) и бот продолжает работать; правый клик по иконке — «Открыть окно», «Остановить/Запустить бота», «Выход» (останавливает бота и закрывает программу). Второй экземпляр с тем же токеном не запустится (защита от конфликта polling) — в логе будет «Бот уже запущен».
+5. **Add the messages you want to preserve to the whitelist.** In a group, reply to each message with `/keep`. In a channel, send `/keep <post link>` to the bot in a private chat, or forward a post and reply to it with `/keep`.
 
-Где хранятся данные: в портативном варианте — рядом с `pinhelper.exe`; при установке в Program Files обычный пользователь не может писать в папку программы, поэтому `.env`, `data\kept.json` и `data\bot.log` хранятся в `%LOCALAPPDATA%\pinhelper`.
+   To remove existing extra pins, run `/sync`. It will leave only whitelisted messages pinned.
 
-**Важно:** с одним токеном бот может работать только в одном месте одновременно — если запустить копию на другом компьютере, на этом бот перестанет получать обновления. Для второго экземпляра нужен отдельный бот с токеном от @BotFather.
+## Standalone Application: GUI, Installer, and ZIP Package
 
-Пересобрать после изменений в коде:
+The bot can be packaged as a desktop application with a simple Tkinter interface. It includes a bot token field, Start/Stop button, status display, and activity log. Python is not required on the recipient's computer.
+
+- **`dist\pinhelper_setup.exe`** — the Inno Setup installer. It asks where to install the application (default: `C:\Program Files\pinhelper`) and whether to create a desktop shortcut. A Start Menu shortcut is always created. The application can be uninstalled through Windows **Apps & Features** or **Installed Apps**. Administrator privileges (UAC) are required.
+
+  The installer does not include the bot token or whitelist. On first launch, the application asks you to enter the token from @BotFather and saves it to `%LOCALAPPDATA%\pinhelper\.env`.
+
+- **`pinhelper.zip`** in the project root — the portable version. It contains the `pinhelper` folder with `pinhelper.exe` (the same GUI), `.env` (your token; remove this file before sharing the package), `data/kept.json` (the current whitelist), `.env.example`, and `README.txt`.
+
+### How the GUI Works
+
+If a token is present in `.env`, the bot starts automatically when the application opens. The Start and Stop buttons control the bot.
+
+The dark-themed window can be minimized to the system tray. Closing the window keeps the application running in the tray, so the bot continues to work. Right-click the tray icon to access **Open Window**, **Start/Stop Bot**, or **Exit**. Exit stops the bot and closes the application.
+
+Only one instance can run with the same token at a time. If another instance is already running, the log displays `Bot is already running`.
+
+### Data Storage
+
+- In the portable version, data is stored next to `pinhelper.exe`.
+- When installed under `Program Files`, regular users cannot write to the application directory. In that case, `.env`, `data/kept.json`, and `data/bot.log` are stored in `%LOCALAPPDATA%\pinhelper`.
+
+**Important:** A bot token can be used by only one running instance at a time. If you start a copy on another computer, the bot will stop receiving updates on the first computer. To run a second instance, create a separate bot with a token from @BotFather.
+
+### Rebuilding the Application
+
+After making changes to the code, rebuild the executable:
 
 ```
 .venv\Scripts\python.exe -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple pyinstaller
 .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --windowed --onefile --name pinhelper --distpath dist --workpath build --specpath build gui.py
 ```
 
-Затем `dist\pinhelper.exe` кладётся в `dist\pinhelper\` (рядом — `.env`, `ПРОЧТИ_МЕНЯ.txt`, `data\kept.json`), обновляется `pinhelper.zip`, и пересобирается установщик (Inno Setup 6):
+Then place `dist\pinhelper.exe` in `dist\pinhelper\` alongside `.env`, `README.txt`, and `data\kept.json`. Update `pinhelper.zip` and rebuild the installer using Inno Setup 6:
 
 ```
 "%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe" installer.iss
 ```
 
-## Если что-то пошло не так
+## Troubleshooting
 
-- **«Не задан или не похож на настоящий BOT_TOKEN»** — проверьте, что `.env` лежит рядом с `main.py` и токен скопирован целиком, без пробелов и кавычек.
-- **«Telegram не принял BOT_TOKEN»** — токен неверный или отозван. Получите новый у @BotFather (`/revoke`) и обновите `.env`.
-- **Бот не видит команды в группе** — команды в группах отправляются как `/keep@username_бота` (Telegram подставляет username сам при выборе из меню) и только администраторами. Если включён Privacy Mode, команды всё равно доходят; для надёжности можно отключить его: @BotFather → `/setprivacy` → выберите бота → `Disable`. При правах администратора бот получает все сообщения в любом случае.
-- **«Сделайте меня администратором с правом „Закреплять сообщения“»** — настройки группы → Администраторы → выберите бота → включите «Закреплять сообщения».
-- **Бот не может закрепить пост в канале** — в канале нужно право «Редактировать сообщения»: настройки канала → Администраторы → выберите бота → включите «Редактировать сообщения». Ещё бот должен быть добавлен в сам канал, а не только в его чат обсуждения.
-- **Команды в канале не работают** — Telegram не позволяет ботам принимать команды, отправленные в канале. Управляйте каналом из лички с ботом: присылайте команды ему в личные сообщения.
-- **Ошибка с файлом `data/kept.json`** — бот не запускается с пустым списком, чтобы случайно не откреплять нужные сообщения. Исправьте файл вручную или удалите его, чтобы начать с чистого списка.
+- **“BOT_TOKEN is missing or does not look valid.”** Make sure `.env` is located next to `main.py` and that the token was copied in full, without spaces or quotation marks.
+- **“Telegram rejected BOT_TOKEN.”** The token is incorrect or has been revoked. Get a new one from @BotFather using `/revoke` and update `.env`.
+- **The bot does not receive commands in a group.** In groups, commands may be sent as `/keep@bot_username` (Telegram adds the username when you select the command from the menu). Commands are available only to administrators. If Privacy Mode is enabled, commands should still be delivered. To disable it for reliability, open @BotFather, send `/setprivacy`, select your bot, and choose `Disable`. Bots with administrator privileges receive all messages regardless.
+- **“Make me an administrator with the Pin Messages permission.”** Open the group settings, go to Administrators, select the bot, and enable **Pin Messages**.
+- **The bot cannot pin a channel post.** In the channel settings, go to Administrators, select the bot, and enable **Edit Messages**. Make sure the bot is added to the channel itself, not just its discussion group.
+- **Channel commands do not work.** Telegram does not allow bots to receive commands sent directly in a channel. Manage the channel through a private chat with the bot.
+- **Error involving `data/kept.json`.** The bot refuses to start with an empty whitelist if the file is invalid, to avoid accidentally unpinning messages. Fix the file manually or delete it to start with a clean list.
 
-## Ограничения
+## Limitations
 
-- Telegram Bot API не умеет получать список всех закреплённых сообщений чата. Поэтому `/sync` снимает все закрепления и закрепляет обратно только избранные, а `/unkeep` убирает одно сообщение. В избранное попадает только то, что вы отметили `/keep`; закрепления, сделанные вручную, бот не трогает и в избранное автоматически не добавляет.
-- В каналах команды не отправляются — управление идёт из лички с ботом через ссылки на посты или пересланные посты. Для приватного канала без публичной ссылки на пост используйте пересылку поста боту в личку и ответ на него командой.
-- У одного запущенного экземпляра бота — один файл `data/kept.json`; не запускайте два экземпляра с одним токеном одновременно.
+- The Telegram Bot API cannot retrieve the complete list of pinned messages in a chat. Therefore, `/sync` unpins everything and then pins only the saved whitelisted items. `/unkeep` removes a single item. Only items explicitly marked with `/keep` are added to whitelisted items. Manually pinned messages are not automatically added to whitelisted items.
+- In channels, commands are sent through a private chat with the bot using post links or forwarded posts. For a private channel without a public post link, forward a post to the bot and reply to it with the command.
+- Each running bot instance uses one `data/kept.json` file. Do not run two instances with the same token at the same time.
 
-## Для разработчика
+## Developer Notes
 
-- `main.py` — загрузка настроек, запуск polling, меню команд; при отсутствии токена спрашивает его в консоли, не даёт запустить второй экземпляр, корректно работает из собранного `.exe` (`.env` и `data/` рядом с ним, а если exe в Program Files или папка недоступна для записи — в `%LOCALAPPDATA%\pinhelper`). Поддерживает запись лога в файл (`BOT_LOG_FILE`) и режим `--run-bot` для дочернего процесса из окна.
-- `gui.py` — тёмное окно управления (tkinter): токен, «Запустить/Остановить», статус, лог, иконка в трее (pystray + Pillow: «Открыть окно», «Запустить/Остановить бота», «Выход»; закрытие окна прячет его в трей); запускает бота дочерним процессом (`sys.executable --run-bot` в собранном exe) и останавливает его вместе с деревом процессов при выходе.
-- `installer.iss` — скрипт установщика Inno Setup 6 (`pinhelper_setup.exe`).
-- `handlers.py` — все команды, закрепление и открепление сообщений, приветствие при добавлении в чат.
-- `links.py` — разбор ссылок Telegram на каналы и посты (`t.me/...`, `@...`, `-100...`).
-- `storage.py` — `KeepStore`: атомарная запись JSON, строгая проверка файла при чтении.
-- `test_bot.py` — проверки хранилища и логики обработчиков (нужен `aiogram` из `.venv`):
+- `main.py` — loads configuration, starts polling, and configures the command menu. If no token is provided, it prompts for one in the console. It prevents multiple instances and supports running from a packaged `.exe`. The `.env` and `data/` directories are stored next to the executable, or in `%LOCALAPPDATA%\pinhelper` if the executable is in `Program Files` or the directory is not writable. Supports file logging through `BOT_LOG_FILE` and the `--run-bot` mode for the GUI child process.
+- `gui.py` — dark Tkinter control window with token field, Start/Stop buttons, status, log, and system tray icon (pystray + Pillow). The tray menu includes Open Window, Start/Stop Bot, and Exit. Closing the window minimizes it to the tray. The bot runs as a child process (`sys.executable --run-bot` in the packaged executable), and the process tree is stopped on exit.
+- `installer.iss` — Inno Setup 6 installer script (`pinhelper_setup.exe`).
+- `handlers.py` — command handlers, pinning and unpinning logic, and welcome message when the bot is added to a chat.
+- `links.py` — parses Telegram links to channels and posts (`t.me/...`, `@...`, `-100...`).
+- `storage.py` — `KeepStore`: atomic JSON writes and strict validation when reading the file.
+- `test_bot.py` — tests for storage and handler logic (requires `aiogram` from `.venv`):
 
   ```
   .venv\Scripts\python.exe -m unittest -v test_bot
   ```
 
-Окружение `.venv` уже создано, зависимости установлены. Если понадобится переустановить их на этой машине (с неё `pypi.org` не открывается), используйте зеркало:
+The `.venv` environment is already set up and dependencies are installed. If you need to reinstall them on this machine (`pypi.org` is not accessible), use the mirror:
 
 ```
 .venv\Scripts\python.exe -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
 ```
 
-Настройки окружения (`.env`): `BOT_TOKEN` (обязательно, вписывается в поле «Токен бота» при первом запуске в окне программы), `DATA_PATH` (по умолчанию `data/kept.json`, путь относительно папки установки), `LOG_LEVEL` (по умолчанию `INFO`).
+## Environment Variables (`.env`)
+
+- `BOT_TOKEN` — required. Enter it in the application's **Bot Token** field on first launch.
+- `DATA_PATH` — path to `data/kept.json`; defaults to a path relative to the installation directory.
+- `LOG_LEVEL` — logging level; defaults to `INFO`.
