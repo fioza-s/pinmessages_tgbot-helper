@@ -158,6 +158,33 @@ class SnowOverlay:
         win.withdraw()
         self.win = win
         self.canvas = canvas
+        # Во время перетаскивания окна таймеры after могут не срабатывать, а <Configure> приходит сразу.
+        self.root.bind("<Configure>", self._on_root_configure, add="+")
+
+    def _on_root_configure(self, event: tk.Event) -> None:
+        if self.running and event.widget is self.root:
+            self._sync()
+
+    def _above_root(self) -> bool:
+        """True, если слой со снегом сейчас выше окна (перетаскивание поднимает окно поверх него)."""
+        if sys.platform != "win32" or self.win is None:
+            return True
+        try:
+            import ctypes
+
+            user32 = ctypes.windll.user32
+            root_hwnd = user32.GetParent(self.root.winfo_id()) or self.root.winfo_id()
+            hwnd = user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
+            h = user32.GetWindow(hwnd, 3)  # GW_HWNDPREV — следующее окно выше по z-порядку
+            for _ in range(512):
+                if not h:
+                    return True
+                if h == root_hwnd:
+                    return False
+                h = user32.GetWindow(h, 3)
+            return False
+        except Exception:
+            return True
 
     def _click_through(self) -> None:
         if sys.platform != "win32" or self.win is None:
@@ -183,16 +210,19 @@ class SnowOverlay:
             return
         geometry = (w, h, self.root.winfo_rootx(), self.root.winfo_rooty())
         if geometry != self._geometry:
+            resized = self._geometry is None or self._geometry[:2] != (w, h)
             self._geometry = geometry
             self.win.geometry(f"{w}x{h}+{geometry[2]}+{geometry[3]}")
-            if self.canvas is not None:
+            if resized and self.canvas is not None:
                 self.canvas.config(width=w, height=h)
-            self._make_flakes(w, h)
+                self._make_flakes(w, h)
         if not self.win.winfo_viewable():
             self.win.deiconify()
             self.win.lift(self.root)
             # Стиль окна иногда сбрасывается при первом показе — ставим клики «сквозь» после него.
             self._click_through()
+        elif not self._above_root():
+            self.win.lift(self.root)
 
     def _make_flakes(self, w: int, h: int) -> None:
         if self.canvas is None:
