@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -519,6 +521,44 @@ class SettingsTests(unittest.TestCase):
             fresh = Path(tmp) / "fresh.env"
             main._save_token(fresh, "456:def")
             self.assertEqual(fresh.read_text(encoding="utf-8"), "BOT_TOKEN=456:def\n")
+
+    def test_frozen_in_program_files_stores_data_in_localappdata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pf = tmp_path / "PF"
+            exe = pf / "pinhelper" / "pinhelper.exe"
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"")
+            portable = tmp_path / "portable" / "pinhelper.exe"
+            portable.parent.mkdir(parents=True)
+            portable.write_bytes(b"")
+            local = tmp_path / "local"
+            env = {"ProgramFiles": str(pf), "ProgramFiles(x86)": str(pf), "LOCALAPPDATA": str(local)}
+            saved_env = {k: os.environ.get(k) for k in env}
+            old_frozen = getattr(sys, "frozen", None)
+            old_exe = sys.executable
+            try:
+                os.environ.update(env)
+                sys.frozen = True
+
+                sys.executable = str(exe)
+                base = main._resolve_base_dir()
+                self.assertEqual(base, local / "pinhelper")
+                self.assertTrue(base.is_dir())
+
+                sys.executable = str(portable)
+                self.assertEqual(main._resolve_base_dir(), portable.parent)
+            finally:
+                sys.executable = old_exe
+                if old_frozen is None:
+                    del sys.frozen
+                else:
+                    sys.frozen = old_frozen
+                for key, value in saved_env.items():
+                    if value is None:
+                        os.environ.pop(key, None)
+                    else:
+                        os.environ[key] = value
 
 
 if __name__ == "__main__":
