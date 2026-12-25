@@ -6,8 +6,11 @@
 
 from __future__ import annotations
 
+import json
+import math
 import os
 import queue
+import random
 import subprocess
 import sys
 import threading
@@ -27,19 +30,229 @@ from tkinter import ttk  # noqa: E402
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-# тёмная тема
-BG = "#1e1f22"
-PANEL = "#2b2d31"
-BORDER = "#3f4147"
-FG = "#e8eaed"
-MUTED = "#9aa0a6"
-ACCENT = "#5865f2"
-ACCENT_ACTIVE = "#4752c4"
-LOG_BG = "#141517"
-LOG_FG = "#d6d9de"
-GREEN = "#57f287"
-ORANGE = "#faa61a"
-RED = "#f87171"
+# ------------------------------------------------------------------- темы
+SNOW_KEY = "#010203"
+THEMES = {
+    "dark": {
+        "label": "Тёмная",
+        "bg": "#1e1f22",
+        "panel": "#2b2d31",
+        "border": "#3f4147",
+        "fg": "#e8eaed",
+        "muted": "#9aa0a6",
+        "accent": "#5865f2",
+        "accent_active": "#4752c4",
+        "log_bg": "#141517",
+        "log_fg": "#d6d9de",
+        "select_bg": "#3a3d45",
+        "green": "#57f287",
+        "orange": "#faa61a",
+        "red": "#f87171",
+        "snow": False,
+    },
+    "light": {
+        "label": "Светлая",
+        "bg": "#ffffff",
+        "panel": "#f3f4f6",
+        "border": "#d1d5db",
+        "fg": "#111827",
+        "muted": "#6b7280",
+        "accent": "#4f46e5",
+        "accent_active": "#4338ca",
+        "log_bg": "#f9fafb",
+        "log_fg": "#111827",
+        "select_bg": "#c7d2fe",
+        "green": "#15803d",
+        "orange": "#b45309",
+        "red": "#b91c1c",
+        "snow": False,
+    },
+    "newyear": {
+        "label": "Новогодняя",
+        "bg": "#0b1f33",
+        "panel": "#12314d",
+        "border": "#1f4d73",
+        "fg": "#f1f7ff",
+        "muted": "#a8c4dd",
+        "accent": "#c0392b",
+        "accent_active": "#962d22",
+        "log_bg": "#071725",
+        "log_fg": "#dcecff",
+        "select_bg": "#234d6e",
+        "green": "#6ee7a8",
+        "orange": "#fbbf24",
+        "red": "#f87171",
+        "snow": True,
+    },
+}
+DEFAULT_THEME = "dark"
+THEME_PATH = BASE_DIR / "data" / "ui.json"
+
+
+def read_theme() -> str:
+    try:
+        data = json.loads(THEME_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return DEFAULT_THEME
+    key = data.get("theme") if isinstance(data, dict) else None
+    return key if key in THEMES else DEFAULT_THEME
+
+
+def save_theme(key: str) -> None:
+    try:
+        THEME_PATH.parent.mkdir(parents=True, exist_ok=True)
+        THEME_PATH.write_text(json.dumps({"theme": key}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+class SnowOverlay:
+    """Прозрачный слой поверх окна с падающим снегом; клики проходят сквозь него."""
+
+    COUNT = 70
+
+    def __init__(self, root: tk.Tk) -> None:
+        self.root = root
+        self.win: tk.Toplevel | None = None
+        self.canvas: tk.Canvas | None = None
+        self.flakes: list[dict] = []
+        self.running = False
+        self.after_id: str | None = None
+        self._geometry: tuple[int, int, int, int] | None = None
+
+    def start(self) -> None:
+        if sys.platform != "win32":
+            return
+        if self.win is None:
+            self._build()
+        self.running = True
+        self._sync()
+        if self.after_id is None:
+            self._tick()
+
+    def stop(self) -> None:
+        self.running = False
+        if self.after_id is not None:
+            try:
+                self.root.after_cancel(self.after_id)
+            except tk.TclError:
+                pass
+            self.after_id = None
+        if self.win is not None:
+            try:
+                self.win.withdraw()
+            except tk.TclError:
+                pass
+
+    def _build(self) -> None:
+        win = tk.Toplevel(self.root)
+        win.overrideredirect(True)
+        win.transient(self.root)
+        win.configure(bg=SNOW_KEY)
+        try:
+            win.attributes("-transparentcolor", SNOW_KEY)
+        except tk.TclError:
+            pass
+        canvas = tk.Canvas(win, bg=SNOW_KEY, highlightthickness=0, bd=0)
+        canvas.pack(fill="both", expand=True)
+        win.withdraw()
+        self.win = win
+        self.canvas = canvas
+        self._click_through()
+
+    def _click_through(self) -> None:
+        if sys.platform != "win32" or self.win is None:
+            return
+        try:
+            import ctypes
+
+            hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
+            ex_style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+            ctypes.windll.user32.SetWindowLongW(hwnd, -20, ex_style | 0x00080000 | 0x00000020)
+        except Exception:
+            pass
+
+    def _sync(self) -> None:
+        if self.win is None:
+            return
+        if self.root.state() != "normal" or not self.root.winfo_viewable():
+            if self.win.winfo_viewable():
+                self.win.withdraw()
+            return
+        w, h = self.root.winfo_width(), self.root.winfo_height()
+        if w <= 1 or h <= 1:
+            return
+        geometry = (w, h, self.root.winfo_rootx(), self.root.winfo_rooty())
+        if geometry != self._geometry:
+            self._geometry = geometry
+            self.win.geometry(f"{w}x{h}+{geometry[2]}+{geometry[3]}")
+            if self.canvas is not None:
+                self.canvas.config(width=w, height=h)
+            self._make_flakes(w, h)
+        if not self.win.winfo_viewable():
+            self.win.deiconify()
+            self.win.lift(self.root)
+            # Стиль окна иногда сбрасывается при первом показе — ставим клики «сквозь» после него.
+            self._click_through()
+
+    def _make_flakes(self, w: int, h: int) -> None:
+        if self.canvas is None:
+            return
+        if not self.flakes:
+            self.flakes = [self._new_flake(w, h, initial=True) for _ in range(self.COUNT)]
+            return
+        for flake in self.flakes:
+            flake["x"] = min(max(flake["x"], 0), w)
+            flake["y"] = min(max(flake["y"], 0), h)
+            r = flake["r"]
+            self.canvas.coords(flake["item"], flake["x"] - r, flake["y"] - r, flake["x"] + r, flake["y"] + r)
+
+    def _new_flake(self, w: int, h: int, *, initial: bool) -> dict:
+        assert self.canvas is not None
+        r = random.choice((1.5, 2.0, 2.5, 3.0, 3.5))
+        x = random.uniform(0, w)
+        y = random.uniform(0, h) if initial else random.uniform(-20, 0)
+        item = self.canvas.create_oval(
+            x - r,
+            y - r,
+            x + r,
+            y + r,
+            fill=random.choice(("#ffffff", "#ffffff", "#e0f2fe", "#bae6fd")),
+            outline="",
+        )
+        return {
+            "item": item,
+            "x": x,
+            "y": y,
+            "r": r,
+            "speed": random.uniform(0.8, 2.4) + r * 0.25,
+            "drift": random.uniform(-0.35, 0.35),
+            "phase": random.uniform(0, math.tau),
+        }
+
+    def _tick(self) -> None:
+        if not self.running:
+            self.after_id = None
+            return
+        self._sync()
+        if self.canvas is not None and self.win is not None and self.win.winfo_viewable():
+            w, h = self.canvas.winfo_width(), self.canvas.winfo_height()
+            if w > 1 and h > 1:
+                for flake in self.flakes:
+                    flake["y"] += flake["speed"]
+                    flake["x"] += flake["drift"] + math.sin(flake["phase"] + flake["y"] * 0.025) * 0.35
+                    if flake["y"] - flake["r"] > h:
+                        flake["y"] = -flake["r"]
+                        flake["x"] = random.uniform(0, w)
+                    if flake["x"] < -flake["r"]:
+                        flake["x"] = w + flake["r"]
+                    elif flake["x"] > w + flake["r"]:
+                        flake["x"] = -flake["r"]
+                    r = flake["r"]
+                    self.canvas.coords(
+                        flake["item"], flake["x"] - r, flake["y"] - r, flake["x"] + r, flake["y"] + r
+                    )
+        self.after_id = self.root.after(40, self._tick)
 
 
 def read_token() -> str:
@@ -98,85 +311,87 @@ class BotApp:
         self.log_pos = 0
         self.events: queue.Queue[tuple[subprocess.Popen, int]] = queue.Queue()
         self.ui_queue: queue.Queue[str] = queue.Queue()
+        self.theme_key = read_theme()
+        self.theme = THEMES[self.theme_key]
+        self.status_key = "muted"
 
         root.title("pinhelper")
         root.geometry("580x500")
-        root.minsize(500, 400)
-        root.configure(bg=BG)
+        root.minsize(520, 420)
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure(
-            "Dark.Vertical.TScrollbar",
-            background=BORDER,
-            troughcolor=BG,
-            bordercolor=BG,
-            darkcolor=BORDER,
-            lightcolor=BORDER,
-            arrowcolor=FG,
-            gripcount=0,
+        self.style = ttk.Style(root)
+        self.style.theme_use("clam")
+
+        self.frame = tk.Frame(root, padx=16, pady=14)
+        self.frame.pack(fill="both", expand=True)
+
+        self.header = tk.Frame(self.frame)
+        self.header.pack(fill="x")
+        self.title_label = tk.Label(
+            self.header, text="pinhelper — закрепления под контролем", font=("Segoe UI", 13, "bold")
         )
-        style.map("Dark.Vertical.TScrollbar", background=[("active", "#52555c")])
+        self.title_label.pack(side="left", anchor="w")
+        self.theme_var = tk.StringVar(value=self.theme["label"])
+        self.theme_menu = tk.OptionMenu(
+            self.header,
+            self.theme_var,
+            *(theme["label"] for theme in THEMES.values()),
+            command=self._on_theme_selected,
+        )
+        self.theme_menu.config(
+            width=11,
+            font=("Segoe UI", 9),
+            relief="flat",
+            bd=0,
+            highlightthickness=0,
+            cursor="hand2",
+            padx=6,
+            pady=2,
+        )
+        self.theme_menu.pack(side="right")
 
-        frame = tk.Frame(root, bg=BG, padx=16, pady=14)
-        frame.pack(fill="both", expand=True)
-
-        tk.Label(
-            frame, text="pinhelper — закрепления под контролем", font=("Segoe UI", 13, "bold"), bg=BG, fg=FG
-        ).pack(anchor="w")
-        tk.Label(
-            frame,
+        self.subtitle_label = tk.Label(
+            self.frame,
             text="Оставляю закреплёнными только нужные сообщения и посты, лишние закрепления снимаю.",
             wraplength=520,
             justify="left",
-            bg=BG,
-            fg=MUTED,
-        ).pack(anchor="w", pady=(4, 10))
+        )
+        self.subtitle_label.pack(anchor="w", pady=(4, 10))
 
-        token_row = tk.Frame(frame, bg=BG)
-        token_row.pack(fill="x", pady=(0, 6))
-        tk.Label(token_row, text="Токен бота:", bg=BG, fg=FG).pack(side="left")
+        self.token_row = tk.Frame(self.frame)
+        self.token_row.pack(fill="x", pady=(0, 6))
+        self.token_label = tk.Label(self.token_row, text="Токен бота:")
+        self.token_label.pack(side="left")
         self.token_var = tk.StringVar(value=read_token())
         self.token_entry = tk.Entry(
-            token_row,
+            self.token_row,
             textvariable=self.token_var,
             show="*",
-            bg=PANEL,
-            fg=FG,
-            insertbackground=FG,
             relief="flat",
             highlightthickness=1,
-            highlightbackground=BORDER,
-            highlightcolor=ACCENT,
         )
         self.token_entry.pack(side="left", fill="x", expand=True, padx=6, ipady=4)
         self.show_var = tk.BooleanVar(value=False)
-        tk.Checkbutton(
-            token_row,
+        self.show_check = tk.Checkbutton(
+            self.token_row,
             text="показать",
             variable=self.show_var,
             command=self._toggle_token,
-            bg=BG,
-            fg=FG,
-            activebackground=BG,
-            activeforeground=FG,
-            selectcolor=PANEL,
             highlightthickness=0,
             bd=0,
             cursor="hand2",
-        ).pack(side="left")
+        )
+        self.show_check.pack(side="left")
 
-        ctrl = tk.Frame(frame, bg=BG)
-        ctrl.pack(fill="x", pady=(6, 10))
+        self.ctrl = tk.Frame(self.frame)
+        self.ctrl.pack(fill="x", pady=(6, 10))
         self.button = tk.Button(
-            ctrl,
+            self.ctrl,
             text="Запустить",
             width=16,
             command=self.toggle,
-            bg=ACCENT,
             fg="#ffffff",
-            activebackground=ACCENT_ACTIVE,
             activeforeground="#ffffff",
             relief="flat",
             bd=0,
@@ -187,42 +402,41 @@ class BotApp:
         )
         self.button.pack(side="left")
         self.status_var = tk.StringVar(value="● Остановлен")
-        self.status_label = tk.Label(ctrl, textvariable=self.status_var, bg=BG, fg=MUTED, font=("Segoe UI", 10))
+        self.status_label = tk.Label(self.ctrl, textvariable=self.status_var, font=("Segoe UI", 10))
         self.status_label.pack(side="left", padx=12)
 
-        log_frame = tk.Frame(frame, bg=BORDER)
-        log_frame.pack(fill="both", expand=True)
+        self.log_frame = tk.Frame(self.frame)
+        self.log_frame.pack(fill="both", expand=True)
         self.log = tk.Text(
-            log_frame,
+            self.log_frame,
             height=12,
             state="disabled",
             wrap="word",
             font=("Consolas", 9),
-            bg=LOG_BG,
-            fg=LOG_FG,
-            insertbackground=LOG_FG,
-            selectbackground="#3a3d45",
             relief="flat",
             bd=0,
             padx=8,
             pady=6,
             highlightthickness=0,
         )
-        scroll = ttk.Scrollbar(log_frame, orient="vertical", command=self.log.yview, style="Dark.Vertical.TScrollbar")
-        self.log.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y", padx=(1, 1), pady=1)
+        self.scroll = ttk.Scrollbar(
+            self.log_frame, orient="vertical", command=self.log.yview, style="Pin.Vertical.TScrollbar"
+        )
+        self.log.configure(yscrollcommand=self.scroll.set)
+        self.scroll.pack(side="right", fill="y", padx=(1, 1), pady=1)
         self.log.pack(side="left", fill="both", expand=True, padx=(1, 0), pady=1)
 
-        tk.Label(
-            frame,
+        self.footer_label = tk.Label(
+            self.frame,
             text="Закрытие окна сворачивает программу в трей. Полный выход — правый клик по иконке в трее → «Выход».",
             wraplength=540,
             justify="left",
-            bg=BG,
-            fg=MUTED,
             font=("Segoe UI", 8),
-        ).pack(anchor="w", pady=(6, 0))
+        )
+        self.footer_label.pack(anchor="w", pady=(6, 0))
 
+        self.snow = SnowOverlay(root)
+        self._apply_theme(self.theme_key, save=False)
         self._append_log("Токен берётся из поля выше или из сохранённого файла .env.")
 
         self._start_tray()
@@ -230,12 +444,85 @@ class BotApp:
         root.after(400, self._autostart)
 
     # ------------------------------------------------------------------ UI
+    def _apply_theme(self, key: str, *, save: bool = True) -> None:
+        theme = THEMES[key]
+        self.theme_key = key
+        self.theme = theme
+        self.theme_var.set(theme["label"])
+        self.root.configure(bg=theme["bg"])
+        for widget in (self.frame, self.header, self.token_row, self.ctrl):
+            widget.configure(bg=theme["bg"])
+        self.title_label.config(bg=theme["bg"], fg=theme["fg"])
+        self.subtitle_label.config(bg=theme["bg"], fg=theme["muted"])
+        self.token_label.config(bg=theme["bg"], fg=theme["fg"])
+        self.token_entry.config(
+            bg=theme["panel"],
+            fg=theme["fg"],
+            insertbackground=theme["fg"],
+            highlightbackground=theme["border"],
+            highlightcolor=theme["accent"],
+        )
+        self.show_check.config(
+            bg=theme["bg"],
+            fg=theme["fg"],
+            activebackground=theme["bg"],
+            activeforeground=theme["fg"],
+            selectcolor=theme["panel"],
+        )
+        self.button.config(bg=theme["accent"], activebackground=theme["accent_active"])
+        self.status_label.config(bg=theme["bg"], fg=theme[self.status_key])
+        self.log_frame.config(bg=theme["border"])
+        self.log.config(
+            bg=theme["log_bg"],
+            fg=theme["log_fg"],
+            insertbackground=theme["log_fg"],
+            selectbackground=theme["select_bg"],
+        )
+        self.footer_label.config(bg=theme["bg"], fg=theme["muted"])
+        self.theme_menu.config(
+            bg=theme["panel"],
+            fg=theme["fg"],
+            activebackground=theme["accent"],
+            activeforeground="#ffffff",
+            highlightbackground=theme["border"],
+        )
+        self.theme_menu["menu"].config(
+            bg=theme["panel"],
+            fg=theme["fg"],
+            activebackground=theme["accent"],
+            activeforeground="#ffffff",
+        )
+        self.style.configure(
+            "Pin.Vertical.TScrollbar",
+            background=theme["border"],
+            troughcolor=theme["bg"],
+            bordercolor=theme["bg"],
+            darkcolor=theme["border"],
+            lightcolor=theme["border"],
+            arrowcolor=theme["fg"],
+            gripcount=0,
+        )
+        self.style.map("Pin.Vertical.TScrollbar", background=[("active", theme["muted"])])
+        if theme["snow"]:
+            self.snow.start()
+        else:
+            self.snow.stop()
+        if save:
+            save_theme(key)
+
+    def _on_theme_selected(self, label: str) -> None:
+        for key, theme in THEMES.items():
+            if theme["label"] == label:
+                self._apply_theme(key)
+                return
+
     def _toggle_token(self) -> None:
         self.token_entry.config(show="" if self.show_var.get() else "*")
 
-    def _set_status(self, text: str, color: str) -> None:
+    def _set_status(self, text: str, color_key: str) -> None:
         self.status_var.set(text)
-        self.status_label.config(fg=color)
+        self.status_key = color_key
+        self.status_label.config(fg=THEMES[self.theme_key][color_key])
 
     def _append_log(self, text: str) -> None:
         self.log.config(state="normal")
@@ -330,10 +617,13 @@ class BotApp:
 
     def show_window(self) -> None:
         self.root.deiconify()
+        if self.theme["snow"]:
+            self.snow.start()
         self.root.lift()
         self.root.focus_force()
 
     def hide_window(self) -> None:
+        self.snow.stop()
         self.root.withdraw()
         if self.tray is not None:
             try:
@@ -345,7 +635,7 @@ class BotApp:
         if ":" in self.token_var.get().strip():
             self.start_bot()
         else:
-            self._set_status("● Нужен токен", ORANGE)
+            self._set_status("● Нужен токен", "orange")
             self._append_log("Вставьте токен бота от @BotFather в поле выше и нажмите «Запустить».")
 
     # --------------------------------------------------------------- процесс
@@ -363,13 +653,13 @@ class BotApp:
             return
         token = self.token_var.get().strip()
         if ":" not in token:
-            self._set_status("● Нужен токен", ORANGE)
+            self._set_status("● Нужен токен", "orange")
             self._append_log("Токен не похож на настоящий. Вставьте токен от @BotFather в поле выше.")
             return
         try:
             bot_main._save_token(BASE_DIR / ".env", token)
         except OSError as exc:
-            self._set_status("● Ошибка", RED)
+            self._set_status("● Ошибка", "red")
             self._append_log(f"Не удалось сохранить токен в .env: {exc}")
             return
 
@@ -400,12 +690,12 @@ class BotApp:
             )
         except OSError as exc:
             self.proc = None
-            self._set_status("● Ошибка", RED)
+            self._set_status("● Ошибка", "red")
             self._append_log(f"Не удалось запустить бота: {exc}")
             return
 
         self.button.config(text="Остановить")
-        self._set_status("● Бот работает", GREEN)
+        self._set_status("● Бот работает", "green")
         self._update_tray()
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
 
@@ -418,9 +708,9 @@ class BotApp:
         self.proc = None
         self.button.config(text="Запустить")
         if code == 0:
-            self._set_status("● Остановлен", MUTED)
+            self._set_status("● Остановлен", "muted")
         else:
-            self._set_status("● Бот не запустился — смотрите лог", RED)
+            self._set_status("● Бот не запустился — смотрите лог", "red")
         self._update_tray()
 
     def stop_bot(self) -> None:
@@ -428,10 +718,10 @@ class BotApp:
         if proc is None:
             return
         self.proc = None
-        self._set_status("● Останавливаю…", MUTED)
+        self._set_status("● Останавливаю…", "muted")
         kill_tree(proc)
         self.button.config(text="Запустить")
-        self._set_status("● Остановлен", MUTED)
+        self._set_status("● Остановлен", "muted")
         self._append_log("Бот остановлен.")
         self._update_tray()
 
@@ -450,6 +740,7 @@ class BotApp:
                 tray.stop()
             except Exception:
                 pass
+        self.snow.stop()
         try:
             self.root.destroy()
         except tk.TclError:
