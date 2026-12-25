@@ -1,4 +1,7 @@
-"""Обработчики команд и автооткрепление лишних закреплённых сообщений.
+"""Обработчики команд: избранное из закреплённых сообщений и открепление лишнего.
+
+Бот сам ничего не закрепляет: сообщения закрепляет пользователь в Telegram,
+а бот запоминает закреплённое в избранном и помогает убирать лишние закрепления.
 
 Группы и супергруппы: команды отправляются прямо в чате, нужное сообщение
 отмечается ответом на него. Каналы: команды отправляются боту в личку и
@@ -33,69 +36,71 @@ MAX_LISTED = 30
 
 PRIVATE_START = (
     "Привет!😎\n"
-    "— Я делаю за тебя рутину, закрепляя и открепляя сообщения в группах и каналах.\n\n"
+    "— Я запоминаю закреплённые сообщения в избранном и помогаю убирать лишние закрепления. "
+    "Сам ничего не закрепляю — закрепляете вы.\n\n"
     "<b>Группы и супергруппы</b>\n"
-    "1. Добавьте меня в группу и выдайте админку.\n"
-    "2. В чате ответьте <code>/keep</code> на сообщение которое я должен запомнить.\n"
-    '3. Команда <code>/sync</code> уберет ВСЕ "лишние" закреплёнки, а сохранённые останутся.\n\n'
+    "1. Добавьте меня в группу и выдайте админку с правом «Закреплять сообщения».\n"
+    "2. Закрепите нужное сообщение сами — я автоматически добавлю его в избранное.\n"
+    "3. <code>/unkeep</code> (ответом на сообщение) уберёт его из избранного и открепит, "
+    "<code>/sync</code> снимет все закрепления (избранное останется).\n\n"
     "<b>Каналы</b>\n"
-    "1. Добавьте меня в канал и выдайте админку.\n"
-    "2. <b>Для публичного канала</b>\n"
-    "Здесь, в личке, пришлите ссылку на нужный пост: <code>/keep https://t.me/имя_канала/123</code>.\n"
-    "   <b>Для приватного канала</b>\n"
-    "перешлите пост из него мне в личку и ответьте на пересланное сообщение <code>/keep</code>.\n"
-    "3. Команда <code>/sync https://t.me/имя_канала</code> уберёт все лишние закреплённые посты канала и оставит нужные.\n\n"
-    "Дальше я сам: любое новое закрепление, которого нет в списке нужных, сразу открепляется.\n\n"
+    "1. Добавьте меня в канал и выдайте админку с правом «Редактировать сообщения».\n"
+    "2. Закрепите пост в канале сами — я запомню его в избранном.\n"
+    "3. Команды в личке: <code>/sync https://t.me/имя_канала</code> снимет все закрепления, "
+    "<code>/unkeep https://t.me/имя_канала/123</code> уберёт пост из избранного и открепит.\n"
+    "   <b>Для приватного канала</b> перешлите пост мне в личку и ответьте на него командой.\n\n"
     "Подробнее: /help"
 )
 
 PRIVATE_HELP = (
     "📌 <b>Что я умею</b>\n\n"
-    "Оставляю закреплёнными только нужные сообщения, остальные автоматически открепляю. "
-    "Работаю в группах, супергруппах и каналах.\n\n"
+    "Запоминаю закреплённые вами сообщения в избранном и помогаю убирать лишние закрепления. "
+    "Сам не закрепляю — закрепляйте вручную в Telegram. Работаю в группах, супергруппах и каналах.\n\n"
     "<b>👥 Группы и супергруппы</b>\n"
-    "<code>/keep</code> • Сохранить сообщение в избранном (ответом).\n"
-    "<code>/unkeep</code> • Удалить из избранного и открепить (ответом).\n"
+    "Закрепите сообщение в чате — я добавлю его в избранное.\n"
+    "<code>/keep</code> • Добавить сообщение в избранное (ответом).\n"
+    "<code>/unkeep</code> • Убрать из избранного и открепить (ответом).\n"
     "<code>/list</code> • Показать список избранного.\n"
-    "<code>/sync</code> • Оставить закреплёнными только избранные сообщения.\n\n"
+    "<code>/sync</code> • Снять все закрепления (избранное сохранится).\n\n"
     "<b>📢 Каналы</b>\n"
     "Команды доступны в личке администраторам канала.\n\n"
-    "<code>/keep ссылка</code> • Сохранить и закрепить пост.\n"
-    "<code>/unkeep ссылка</code> • Удалить из избранного и открепить.\n"
+    "<code>/keep ссылка</code> • Добавить пост в избранное.\n"
+    "<code>/unkeep ссылка</code> • Убрать из избранного и открепить.\n"
     "<code>/list ссылка</code> • Показать список избранного.\n"
-    "<code>/sync ссылка</code> • Синхронизировать закрепления.\n\n"
+    "<code>/sync ссылка</code> • Снять все закрепления (избранное сохранится).\n\n"
     "<b>⚙️ Как работает</b>\n"
-    "• Новые ненужные закрепления автоматически снимаются.\n"
-    "• Избранные посты остаются закреплёнными.\n"
-    "• Список сохраняется после перезапуска.\n\n"
-    "🔑 Для работы нужны права администратора на закрепление сообщений."
+    "• Вы закрепляете сообщение сами — оно попадает в избранное.\n"
+    "• Лишние закрепления убираются через /unkeep и /sync.\n"
+    "• Список избранного сохраняется после перезапуска.\n\n"
+    "🔑 Для работы нужны права администратора с разрешением закреплять сообщения (чтобы откреплять)."
 )
 
 GROUP_HELP = (
     "📌 <b>Что я умею</b>\n\n"
-    "Контролирую закреплённые сообщения в чате. Оставляю только нужные, остальные автоматически открепляю. "
-    "С каналами работаю в личке.\n\n"
+    "Запоминаю закреплённые вами сообщения в избранном и помогаю убирать лишние закрепления. "
+    "Сам ничего не закрепляю — закрепляйте вручную. С каналами работаю в личке.\n\n"
     "<b>🛠 Команды для администраторов</b>\n\n"
-    "<code>/keep</code> • Закрепить и сохранить сообщение (ответом).\n"
-    "<code>/unkeep</code> • Удалить из списка и открепить (ответом).\n"
-    "<code>/list</code> • Показать список нужных сообщений.\n"
-    "<code>/sync</code> • Оставить закреплёнными только нужные сообщения.\n"
+    "Закрепите сообщение в чате — я добавлю его в избранное.\n"
+    "<code>/keep</code> • Добавить сообщение в избранное (ответом).\n"
+    "<code>/unkeep</code> • Убрать из избранного и открепить (ответом).\n"
+    "<code>/list</code> • Показать список избранного.\n"
+    "<code>/sync</code> • Снять все закрепления (избранное сохранится).\n"
     "<code>/help</code> • Показать эту справку.\n\n"
     "<b>⚙️ Как работает</b>\n\n"
-    "• Ненужные закрепления автоматически снимаются.\n"
-    "• Сохранённые сообщения остаются закреплёнными.\n\n"
+    "• Вы закрепляете сообщение сами — оно попадает в избранное.\n"
+    "• Лишние закрепления убираются через /unkeep и /sync.\n\n"
     "🔑 Для работы мне нужны права администратора с разрешением «Закреплять сообщения»."
 )
 
 NEED_REPLY_KEEP = (
-    "Чтобы оставить сообщение закреплённым, <b>ответьте</b> на него командой <code>/keep</code>."
+    "Чтобы добавить сообщение в избранное, <b>ответьте</b> на него командой <code>/keep</code>."
 )
 NEED_REPLY_UNKEEP = (
     "Чтобы убрать сообщение из нужных, <b>ответьте</b> на него командой <code>/unkeep</code>."
 )
 NOT_ADMIN = "⛔ Эта команда доступна только администраторам чата."
 NO_RIGHTS = (
-    "⚠️ Я не могу закреплять сообщения: сделайте меня администратором чата "
+    "⚠️ Я не могу откреплять сообщения: сделайте меня администратором чата "
     "с правом «Закреплять сообщения»."
 )
 
@@ -155,8 +160,8 @@ async def _ensure_channel_access(message: Message, bot: Bot, chat: Chat) -> bool
     title = escape(chat.title or chat.username or str(chat.id))
     if not await _bot_can_pin(bot, chat.id, ChatType.CHANNEL):
         await message.reply(
-            f"⚠️ В канале «{title}» я не могу закреплять посты. Сделайте меня администратором канала "
-            "с правом «Редактировать сообщения» — без него закреплять и откреплять посты нельзя."
+            f"⚠️ В канале «{title}» я не могу откреплять посты. Сделайте меня администратором канала "
+            "с правом «Редактировать сообщения» — без него откреплять посты нельзя."
         )
         return False
     user_id = message.from_user.id if message.from_user else None
@@ -175,10 +180,6 @@ def _is_message_missing(exc: TelegramBadRequest) -> bool:
     )
 
 
-def _is_already_pinned(exc: TelegramBadRequest) -> bool:
-    return "already pinned" in str(exc).lower()
-
-
 def _is_not_pinned(exc: TelegramBadRequest) -> bool:
     return "not pinned" in str(exc).lower()
 
@@ -191,13 +192,6 @@ def _message_link(chat_id: int, username: str | None, message_id: int) -> str | 
     if text.startswith("-100") and text[4:].isdigit():
         return f"https://t.me/c/{text[4:]}/{message_id}"
     return None
-
-
-def _drop_from_store(store: KeepStore, chat_id: int, message_id: int) -> None:
-    try:
-        store.remove_kept(chat_id, message_id)
-    except StorageError:
-        logger.exception("Не удалось убрать %s из списка нужных в чате %s", message_id, chat_id)
 
 
 def _forwarded_channel_origin(message: Message) -> tuple[Chat, int] | None:
@@ -216,19 +210,21 @@ async def cmd_start(message: Message, bot: Bot) -> None:
         return
     rights = await _bot_can_pin(bot, message.chat.id, message.chat.type)
     status = (
-        "права закреплять сообщения у меня есть ✅"
+        "права откреплять сообщения у меня есть ✅"
         if rights
-        else "у меня пока нет права закреплять сообщения ⚠️ — сделайте меня администратором "
+        else "у меня пока нет права откреплять сообщения ⚠️ — сделайте меня администратором "
         "с правом «Закреплять сообщения»"
     )
     await message.reply(
-        "👋 <b>Привет! Я бот для управления закреплениями.</b>\n\n"
-        "Оставляю закреплёнными только нужные сообщения, а всё лишнее открепляю.\n\n"
+        "👋 <b>Привет! Я бот для избранных закреплений.</b>\n\n"
+        "Закрепите нужное сообщение в чате сами — я добавлю его в избранное. "
+        "Лишние закрепления можно убрать командой /unkeep или /sync.\n\n"
         f"⚙️ Сейчас: {status}\n\n"
         "<b>📌 Команды</b>\n"
-        "<code>/keep</code> • Сохранить сообщение (ответом).\n"
-        "<code>/list</code> • Список нужных сообщений.\n"
-        "<code>/sync</code> • Убрать лишние закрепления.\n"
+        "<code>/keep</code> • Добавить сообщение в избранное (ответом).\n"
+        "<code>/unkeep</code> • Убрать из избранного и открепить.\n"
+        "<code>/list</code> • Список избранного.\n"
+        "<code>/sync</code> • Снять все закрепления.\n"
         "<code>/help</code> • Команды и инструкция."
     )
 
@@ -239,74 +235,54 @@ async def cmd_help(message: Message) -> None:
 
 
 # ------------------------------------------------------------- /keep и /unkeep
-async def _keep_message(message: Message, bot: Bot, store: KeepStore, chat_id: int, target_id: int) -> None:
-    """Добавляет сообщение в нужные и закрепляет его. Отвечает пользователю в reply."""
+async def _keep_message(message: Message, store: KeepStore, chat_id: int, target_id: int) -> None:
+    """Добавляет сообщение в избранное. Ничего не закрепляет — закрепляет пользователь."""
     try:
         added = store.add_kept(chat_id, target_id)
     except StorageError as exc:
-        await message.reply(f"⚠️ Не удалось сохранить список нужных: {escape(str(exc))}")
-        return
-
-    # В список добавляем ДО закрепления: иначе сервисное сообщение о закреплении
-    # может обработаться раньше и автооткрепление снимет нужный пост.
-    try:
-        await bot.pin_chat_message(chat_id=chat_id, message_id=target_id, disable_notification=True)
-    except TelegramBadRequest as exc:
-        if _is_already_pinned(exc):
-            pass
-        elif _is_message_missing(exc) or added:
-            _drop_from_store(store, chat_id, target_id)
-            if _is_message_missing(exc):
-                await message.reply("⚠️ Не нашёл это сообщение в чате — возможно, оно удалено.")
-            else:
-                await message.reply(f"⚠️ Не удалось закрепить сообщение: {escape(str(exc))}")
-            return
-        else:
-            await message.reply(
-                f"⚠️ Сообщение в списке нужных, но закрепить его не вышло: {escape(str(exc))}"
-            )
-            return
-    except TelegramAPIError as exc:
-        if added:
-            _drop_from_store(store, chat_id, target_id)
-        await message.reply(f"⚠️ Не удалось закрепить сообщение: {escape(str(exc))}")
+        await message.reply(f"⚠️ Не удалось сохранить список избранного: {escape(str(exc))}")
         return
 
     if added:
-        await message.reply("📌 Готово: сообщение закреплено и добавлено в список нужных. Теперь я его не трогаю.")
+        await message.reply(
+            "⭐ Добавил сообщение в избранное. Закрепите его вручную в Telegram — я его не трогаю."
+        )
     else:
-        await message.reply("📌 Это сообщение уже в списке нужных — на всякий случай закрепил его ещё раз.")
+        await message.reply("⭐ Это сообщение уже в избранном.")
 
 
 async def _unkeep_message(message: Message, bot: Bot, store: KeepStore, chat_id: int, target_id: int) -> None:
-    """Убирает сообщение из нужных и открепляет его. Отвечает пользователю в reply."""
+    """Убирает сообщение из избранного и открепляет его. Отвечает пользователю в reply."""
     try:
         removed = store.remove_kept(chat_id, target_id)
     except StorageError as exc:
-        await message.reply(f"⚠️ Не удалось сохранить список нужных: {escape(str(exc))}")
-        return
-    if not removed:
-        await message.reply("🤷 Этого сообщения нет в списке нужных — я его и так не защищаю.")
+        await message.reply(f"⚠️ Не удалось сохранить список избранного: {escape(str(exc))}")
         return
 
     try:
         await bot.unpin_chat_message(chat_id=chat_id, message_id=target_id)
     except TelegramBadRequest as exc:
         if _is_message_missing(exc) or _is_not_pinned(exc):
-            await message.reply(
-                "🗑 Убрал сообщение из списка нужных. Откреплять было нечего — оно и так не закреплено."
-            )
+            if removed:
+                await message.reply(
+                    "🗑 Убрал сообщение из избранного. Откреплять было нечего — оно и так не закреплено."
+                )
+            else:
+                await message.reply("🤷 Этого сообщения нет в избранном, и оно не закреплено.")
             return
         await message.reply(
-            f"🗑 Убрал сообщение из списка нужных, но открепить не получилось: {escape(str(exc))}"
+            f"⚠️ Открепить не получилось: {escape(str(exc))}"
         )
         return
     except TelegramAPIError as exc:
         await message.reply(
-            f"🗑 Убрал сообщение из списка нужных, но открепить не получилось: {escape(str(exc))}"
+            f"⚠️ Открепить не получилось: {escape(str(exc))}"
         )
         return
-    await message.reply("🗑 Убрал сообщение из списка нужных и открепил его.")
+    if removed:
+        await message.reply("🗑 Убрал сообщение из избранного и открепил его.")
+    else:
+        await message.reply("🗑 Открепил сообщение (в избранном его не было).")
 
 
 @router.message(Command("keep"))
@@ -320,7 +296,7 @@ async def cmd_keep(message: Message, command: CommandObject, bot: Bot, store: Ke
             return
         if not await _ensure_channel_access(message, bot, chat):
             return
-        await _keep_message(message, bot, store, chat.id, message_id)
+        await _keep_message(message, store, chat.id, message_id)
         return
 
     if not await _require_admin(message, bot):
@@ -335,7 +311,7 @@ async def cmd_keep(message: Message, command: CommandObject, bot: Bot, store: Ke
         return
     if not await _require_bot_rights(message, bot):
         return
-    await _keep_message(message, bot, store, message.chat.id, reply.message_id)
+    await _keep_message(message, store, message.chat.id, reply.message_id)
 
 
 @router.message(Command("unkeep"))
@@ -368,19 +344,20 @@ def _build_list_text(
     if not kept:
         if channel_title:
             return (
-                f"📋 В канале «{escape(channel_title)}» список нужных пока пуст.\n\n"
-                "Пришлите <code>/keep ссылка-на-пост</code> или перешлите пост из канала и ответьте "
-                "на него <code>/keep</code> — я закреплю пост и запомню его."
+                f"📋 В канале «{escape(channel_title)}» список избранного пока пуст.\n\n"
+                "Закрепите пост в канале вручную — я запомню его. Или пришлите "
+                "<code>/keep ссылка-на-пост</code> (для приватного канала перешлите пост и ответьте "
+                "на него <code>/keep</code>)."
             )
         return (
-            "📋 Список нужных пока пуст.\n\n"
-            "Ответьте <code>/keep</code> на сообщение, которое должно остаться закреплённым, — я запомню его."
+            "📋 Список избранного пока пуст.\n\n"
+            "Закрепите нужное сообщение в чате — я запомню его. Или ответьте на него <code>/keep</code>."
         )
 
     if channel_title:
-        lines = [f"📋 <b>Нужные сообщения</b> канала «{escape(channel_title)}» ({len(kept)}):"]
+        lines = [f"📋 <b>Избранное</b> канала «{escape(channel_title)}» ({len(kept)}):"]
     else:
-        lines = [f"📋 <b>Нужные сообщения</b> ({len(kept)}):"]
+        lines = [f"📋 <b>Избранное</b> ({len(kept)}):"]
     for number, message_id in enumerate(kept[:MAX_LISTED], start=1):
         link = _message_link(chat_id, username, message_id)
         if link:
@@ -391,9 +368,9 @@ def _build_list_text(
         lines.append(f"…и ещё {len(kept) - MAX_LISTED}.")
     lines.append("")
     if channel_title:
-        lines.append("Убрать пост из нужных: пришлите <code>/unkeep ссылка-на-пост</code>.")
+        lines.append("Убрать пост из избранного и открепить: <code>/unkeep ссылка-на-пост</code>.")
     else:
-        lines.append("Убрать сообщение из нужных: ответьте на него <code>/unkeep</code>.")
+        lines.append("Убрать сообщение из избранного и открепить: ответьте на него <code>/unkeep</code>.")
     return "\n".join(lines)
 
 
@@ -419,41 +396,20 @@ async def cmd_list(message: Message, command: CommandObject, bot: Bot, store: Ke
 
 # ---------------------------------------------------------------------- /sync
 async def _perform_sync(bot: Bot, store: KeepStore, chat_id: int) -> str:
-    """Открепляет все сообщения чата и закрепляет обратно только нужные. Возвращает текст отчёта."""
+    """Снимает все закрепления чата. Список избранного остаётся, бот ничего не закрепляет."""
     kept = store.kept_ids(chat_id)
     try:
         await bot.unpin_all_chat_messages(chat_id)
     except TelegramAPIError as exc:
         return f"⚠️ Не удалось открепить сообщения: {escape(str(exc))}"
 
-    pinned = 0
-    missing: list[int] = []
-    failed: list[int] = []
-    for message_id in kept:
-        try:
-            await bot.pin_chat_message(chat_id=chat_id, message_id=message_id, disable_notification=True)
-            pinned += 1
-        except TelegramBadRequest as exc:
-            if _is_message_missing(exc):
-                missing.append(message_id)
-                _drop_from_store(store, chat_id, message_id)
-            else:
-                failed.append(message_id)
-        except TelegramAPIError as exc:
-            logger.warning("Не удалось закрепить %s в чате %s: %s", message_id, chat_id, exc)
-            failed.append(message_id)
-
-    lines = ["✅ <b>Готово:</b> все лишние закреплённые сообщения откреплены."]
-    if not kept:
-        lines.append("Список нужных был пуст, поэтому закреплённых теперь нет.")
+    lines = ["🧹 <b>Готово:</b> все закреплённые сообщения сняты."]
+    if kept:
+        lines.append(
+            f"Список избранного сохранён ({len(kept)}). Закрепите нужные сообщения вручную — я их запомню."
+        )
     else:
-        lines.append(f"Оставлено закреплёнными: <b>{pinned}</b> из {len(kept)}.")
-    if missing:
-        ids = ", ".join(f"<code>{message_id}</code>" for message_id in missing)
-        lines.append(f"Не найдены (видимо, удалены) и убраны из списка нужных: {ids}.")
-    if failed:
-        ids = ", ".join(f"<code>{message_id}</code>" for message_id in failed)
-        lines.append(f"Не получилось закрепить (оставил в списке нужных): {ids}. Попробуйте /sync ещё раз позже.")
+        lines.append("Список избранного пуст.")
     return "\n".join(lines)
 
 
@@ -553,31 +509,33 @@ async def _require_post_id(message: Message, message_id: int | None, cmd: str) -
     return False
 
 
-# ---------------------------------------------------- автооткрепление лишнего
-async def _auto_unpin(message: Message, bot: Bot, store: KeepStore) -> None:
-    """Срабатывает на сервисное сообщение «сообщение закреплено» в чате или канале."""
+# -------------------------------------- запоминание закреплённого в избранном
+async def _remember_pinned(message: Message, store: KeepStore) -> None:
+    """Срабатывает на сервисное сообщение «сообщение закреплено» в чате или канале.
+
+    Закрепляет пользователь сам — бот лишь добавляет закреплённое в избранное
+    и не открепляет его.
+    """
     pinned = message.pinned_message
     if pinned is None or message.chat.type == ChatType.PRIVATE:
         return
-    if store.is_kept(message.chat.id, pinned.message_id):
-        return
     try:
-        await bot.unpin_chat_message(chat_id=message.chat.id, message_id=pinned.message_id)
-        logger.info("Открепил лишнее сообщение %s в чате %s", pinned.message_id, message.chat.id)
-    except TelegramAPIError as exc:
-        logger.warning(
-            "Не удалось открепить сообщение %s в чате %s: %s", pinned.message_id, message.chat.id, exc
-        )
+        added = store.add_kept(message.chat.id, pinned.message_id)
+    except StorageError:
+        logger.exception("Не удалось запомнить закреплённое %s в чате %s", pinned.message_id, message.chat.id)
+        return
+    if added:
+        logger.info("Запомнил закреплённое сообщение %s в чате %s", pinned.message_id, message.chat.id)
 
 
 @router.message(F.pinned_message)
-async def on_pinned(message: Message, bot: Bot, store: KeepStore) -> None:
-    await _auto_unpin(message, bot, store)
+async def on_pinned(message: Message, store: KeepStore) -> None:
+    await _remember_pinned(message, store)
 
 
 @router.channel_post(F.pinned_message)
-async def on_channel_pinned(message: Message, bot: Bot, store: KeepStore) -> None:
-    await _auto_unpin(message, bot, store)
+async def on_channel_pinned(message: Message, store: KeepStore) -> None:
+    await _remember_pinned(message, store)
 
 
 # ------------------------------------------ приветствие при добавлении в чат
@@ -606,29 +564,28 @@ async def on_my_chat_member(event: ChatMemberUpdated, bot: Bot) -> None:
             if await _bot_can_pin(bot, event.chat.id, ChatType.CHANNEL):
                 text = (
                     f"Спасибо, что добавили меня в канал «{title}» администратором! ✅ "
-                    "Права закреплять посты у меня есть.\n\n"
-                    "Управлять каналом можно здесь, в личке:\n"
-                    "• <code>/keep ссылка-на-пост</code> — закрепить нужный пост и запомнить его "
-                    "(для приватного канала перешлите пост мне и ответьте на него <code>/keep</code>);\n"
-                    "• <code>/sync ссылка-на-канал</code> — убрать все лишние закреплённые посты и оставить нужные;\n"
-                    "• <code>/list ссылка-на-канал</code> — показать список нужных;\n"
-                    "• <code>/unkeep ссылка-на-пост</code> — убрать пост из нужных и открепить.\n\n"
-                    "Дальше я сам: новый закреплённый пост, которого нет в списке нужных, сразу открепляется.\n"
+                    "Права откреплять посты у меня есть.\n\n"
+                    "Закрепляйте нужные посты в канале сами — я автоматически добавлю их в избранное. "
+                    "Управлять избранным можно здесь, в личке:\n"
+                    "• <code>/list ссылка-на-канал</code> — показать список избранного;\n"
+                    "• <code>/unkeep ссылка-на-пост</code> — убрать пост из избранного и открепить "
+                    "(для приватного канала перешлите пост мне и ответьте на него <code>/unkeep</code>);\n"
+                    "• <code>/sync ссылка-на-канал</code> — снять все закрепления (избранное сохранится);\n"
+                    "• <code>/keep ссылка-на-пост</code> — добавить пост в избранное без закрепления.\n\n"
                     "Подробнее: /help"
                 )
             else:
                 text = (
-                    f"Спасибо, что добавили меня в канал «{title}»! Но права закреплять посты у меня нет — "
+                    f"Спасибо, что добавили меня в канал «{title}»! Но права откреплять посты у меня нет — "
                     "включите мне право «Редактировать сообщения» в настройках администраторов канала. "
-                    "Без него я не смогу закреплять и откреплять посты.\n\n"
+                    "Без него я не смогу убирать лишние закрепления.\n\n"
                     "Как управлять каналом: /help"
                 )
         else:
             text = (
-                f"Привет! Я помогаю оставлять в канале «{title}» закреплёнными только нужные посты.\n\n"
+                f"Привет! Я запоминаю закреплённые посты канала «{title}» в избранном и помогаю убирать лишние.\n\n"
                 "Чтобы я заработал, сделайте меня администратором канала с правом «Редактировать сообщения». "
-                "Потом пришлите мне сюда ссылку на нужный пост: <code>/keep https://t.me/имя_канала/123</code> "
-                "(или перешлите пост и ответьте на него <code>/keep</code>)."
+                "Потом закрепляйте нужные посты в канале сами — я добавлю их в избранное."
             )
         await _notify_channel_admin(event, bot, text)
         return
@@ -636,22 +593,23 @@ async def on_my_chat_member(event: ChatMemberUpdated, bot: Bot) -> None:
     if new_status in {ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.CREATOR}:
         if await _bot_can_pin(bot, event.chat.id, event.chat.type):
             text = (
-                "Спасибо, что сделали меня администратором! ✅ Права закреплять сообщения у меня есть.\n\n"
-                "Ответьте <code>/keep</code> на нужное сообщение — закреплю его и запомню. "
-                "Команда <code>/sync</code> уберёт уже накопившиеся лишние закреплённые.\n"
+                "Спасибо, что сделали меня администратором! ✅ Права откреплять сообщения у меня есть.\n\n"
+                "Закрепите нужное сообщение в чате сами — я автоматически добавлю его в избранное. "
+                "Команда <code>/unkeep</code> (ответом на сообщение) уберёт его из избранного и открепит, "
+                "<code>/sync</code> снимет все закрепления.\n"
                 "Все команды: /help"
             )
         else:
             text = (
                 "Спасибо, что сделали меня администратором! Но права «Закреплять сообщения» у меня нет — "
-                "без него я не смогу ничего закрепить или открепить. Включите это право в настройках "
+                "без него я не смогу откреплять сообщения. Включите это право в настройках "
                 "администраторов чата, пожалуйста. 🙏"
             )
     elif old_status in {ChatMemberStatus.LEFT, ChatMemberStatus.KICKED}:
         text = (
-            "Привет! 👋 Я оставляю закреплёнными только нужные сообщения.\n\n"
+            "Привет! 👋 Я запоминаю закреплённые вами сообщения в избранном и помогаю убирать лишние закрепления.\n\n"
             "Чтобы я заработал, сделайте меня администратором чата с правом «Закреплять сообщения». "
-            "Потом ответьте <code>/keep</code> на нужное сообщение, а <code>/sync</code> уберёт лишние закреплённые."
+            "Потом закрепляйте нужные сообщения сами, а <code>/sync</code> снимет лишние закрепления."
         )
     else:
         return
