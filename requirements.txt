@@ -1,0 +1,4 @@
+aiogram>=3.34,<4
+python-dotenv>=1.2,<2
+pystray>=0.19,<1
+pillow>=10
